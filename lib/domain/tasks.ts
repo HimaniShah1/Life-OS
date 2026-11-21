@@ -44,4 +44,18 @@ export function glanceGoals(goals: Goal[], today: string, limit = 4): GoalNode[]
     .slice(0, limit);
 }
 
+/** The first unfinished leaf under a goal, depth first. A goal with no children has no next action. */
+export function nextAction(node: GoalNode): GoalNode | null {
+  for (const c of node.children) {
+    if (c.children.length) {
+      const inner = nextAction(c);
+      if (inner) return inner;
+    } else if (!isDone(c)) return c;
+  }
+  return null;
+}
+
+/** The horizon one step below, used for milestones added under a goal. */
+export const childHorizon = (h: Horizon): Horizon => (h === "year" ? "month" : h === "month" ? "week" : "day");
+
 export { addDays, elapsed };

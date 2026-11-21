@@ -16,7 +16,7 @@ import { pace } from "@/lib/domain/progress";
 import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
 import { getHeroSlot } from "@/lib/photos/server";
 import { getToday } from "@/lib/today";
-import AddTask from "./AddTask";
+import AddToggle from "@/components/AddToggle";
 
 const LINE = "You said you wanted that life. Are you acting like it today?";
 
@@ -58,7 +58,7 @@ export default async function Home() {
         <section className="relative z-10 -mt-s5 rounded-2xl bg-surface p-s2 shadow-sm md:mt-0">
           <div className="flex items-center justify-between">
             <h2 className="text-lg">Today <span className="font-sans text-sm text-muted">· {tasks.length} task{tasks.length === 1 ? "" : "s"}{usage.planned > 0 && ` · ${formatHours(usage.planned)}`}</span></h2>
-            <AddTask />
+            <AddToggle horizon="day" />
           </div>
           <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estHours: t.estHours, target: t.target, done: isDone(t) }))} />
           <div className="mt-s2">
