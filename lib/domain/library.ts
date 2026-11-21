@@ -17,6 +17,7 @@ export interface Topic {
   id: number;
   kind: LibraryKind;
   title: string;
+  roadmapAt?: string | null;
 }
 
 export interface Note {

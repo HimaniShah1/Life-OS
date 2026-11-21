@@ -45,7 +45,7 @@ export async function createTopic(db: D1Database, name: string, kind: LibraryKin
 }
 
 export async function listTopics(db: D1Database, kind: LibraryKind): Promise<Topic[]> {
-  const { results } = await db.prepare("SELECT id, kind, title FROM topics WHERE kind = ? ORDER BY id").bind(kind).all<Topic>();
+  const { results } = await db.prepare("SELECT id, kind, title, roadmap_at AS roadmapAt FROM topics WHERE kind = ? ORDER BY id").bind(kind).all<Topic>();
   return results;
 }
 

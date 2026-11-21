@@ -7,6 +7,7 @@ import NoteSection from "@/components/NoteSection";
 import { getDb } from "@/lib/db";
 import { listItems, listTopics } from "@/lib/db/library";
 import { KIND_INFO, LIBRARY_KINDS, topicProgress, type LibraryKind } from "@/lib/domain/library";
+import RoadmapButton from "@/components/RoadmapButton";
 import DeleteTopic from "./DeleteTopic";
 
 export default async function LibraryKindPage({ params }: { params: Promise<{ kind: string }> }) {
@@ -36,6 +37,7 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
               <span className="text-sm text-muted">{p.done}/{p.total}</span>
             </div>
             <div className="h-1.5 rounded-full bg-border"><div className="h-full rounded-full bg-text" style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} /></div>
+            {k === "learn" && mine.length === 0 && <RoadmapButton topicId={t.id} done={!!t.roadmapAt} />}
             <Checklist key={mine.map((i) => `${i.id}:${i.status}`).join()} items={mine} kind={k} topicId={t.id} />
             <NoteSection owner={{ type: "topic", id: t.id }} label="Topic notes" />
             <DeleteTopic id={t.id} title={t.title} />
