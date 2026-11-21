@@ -19,7 +19,7 @@ export default function ProgressControl({ id, current, target, unit }: { id: num
       setValue(prev);
       return setError(res.error);
     }
-    router.refresh();
+    if (!res.queued) router.refresh();
   }
   const step = target >= 20 ? Math.max(1, Math.round(target / 20)) : 1;
   return (

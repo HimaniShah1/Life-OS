@@ -32,7 +32,7 @@ export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
       setDone((d) => ({ ...d, [t.id]: !next }));
       return setError(res.error);
     }
-    router.refresh();
+    if (!res.queued) router.refresh();
   }
 
   if (!tasks.length) return <p className="py-s2 text-sm text-muted">Nothing planned for today. Add one small step.</p>;

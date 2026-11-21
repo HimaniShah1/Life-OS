@@ -37,6 +37,8 @@ export async function createTopic(db: D1Database, name: string, kind: LibraryKin
   const title = (name ?? "").trim();
   if (!title) throw new ValidationError("topic name is required");
   assertKind(kind);
+  const dupe = await db.prepare("SELECT id, kind, title FROM topics WHERE kind = ? AND lower(title) = lower(?)").bind(kind, title).first<Topic>();
+  if (dupe) return dupe; // a replayed or repeated add never makes a second folder
   const row = await db.prepare("INSERT INTO topics (kind, title) VALUES (?, ?) RETURNING id, kind, title").bind(kind, title).first<Topic>();
   void clientOpId;
   return row!;

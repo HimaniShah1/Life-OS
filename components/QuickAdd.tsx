@@ -44,7 +44,7 @@ export default function QuickAdd({
     busy.current = false;
     if (!res.ok) return setError(res.error);
     setTitle("");
-    router.refresh();
+    if (!res.queued) router.refresh();
     onDone?.();
   }
 

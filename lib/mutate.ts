@@ -1,4 +1,5 @@
 import { getClientToday } from "@/lib/clientDate";
+import { getQueue } from "@/lib/offline/queue";
 
 export interface Op {
   method: "POST" | "PATCH" | "DELETE" | "PUT";
@@ -9,18 +10,25 @@ export interface Op {
 }
 export type MutateResult = { ok: true; queued: boolean } | { ok: false; error: string };
 
-/** Every client write goes through here. Task 9 swaps the body for the offline queue. */
+const send: typeof fetch = (input, init) => fetch(input, init);
+
+/**
+ * Every client write goes through here. The op is queued, then replayed at once.
+ * If the network or the Access session is down it stays queued and the app says so.
+ * The client's local date travels with the op so XP lands on the day the work was done.
+ */
 export async function mutate(op: Op): Promise<MutateResult> {
-  try {
-    const res = await fetch(op.url, {
-      method: op.method,
-      headers: { "X-Client-Date": getClientToday(), ...(op.body === undefined ? {} : { "Content-Type": "application/json" }) },
-      body: op.body === undefined ? undefined : JSON.stringify(op.body),
-    });
-    if (res.ok) return { ok: true, queued: false };
-    const b = (await res.json().catch(() => null)) as { error?: string } | null;
-    return { ok: false, error: b?.error ?? "That did not save." };
-  } catch {
-    return { ok: false, error: "You look offline. That did not save." };
-  }
+  const q = getQueue();
+  const entry = await q.enqueue({
+    id: op.id ?? crypto.randomUUID(),
+    method: op.method,
+    url: op.url,
+    body: op.body,
+    headers: { "X-Client-Date": getClientToday() },
+  });
+  const r = await q.replay(send);
+  const o = r.outcomes[entry];
+  if (o?.status === "sent") return { ok: true, queued: false };
+  if (o?.status === "dropped") return { ok: false, error: o.error };
+  return { ok: true, queued: true };
 }

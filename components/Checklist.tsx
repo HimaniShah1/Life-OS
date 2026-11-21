@@ -24,7 +24,7 @@ export default function Checklist({ items, kind, topicId }: { items: LibraryItem
       setDone((d) => ({ ...d, [i.id]: !next }));
       return setError(res.error);
     }
-    router.refresh();
+    if (!res.queued) router.refresh();
   }
 
   async function remove(i: LibraryItem) {
