@@ -37,3 +37,10 @@ export function isDateString(s: unknown): s is string {
   if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   return fromMs(toMs(s)) === s;
 }
+
+/** ISO week number (Monday start), from the date string alone. */
+export function isoWeek(s: string): number {
+  const thursday = addDays(weekStart(s), 3);
+  const jan1 = `${thursday.slice(0, 4)}-01-01`;
+  return Math.floor(daysBetween(jan1, thursday) / 7) + 1;
+}
