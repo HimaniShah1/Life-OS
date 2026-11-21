@@ -12,7 +12,7 @@ export default defineConfig(async () => {
       projects: [
         {
           resolve: { alias },
-          test: { name: "unit", include: ["tests/*.test.ts", "tests/domain/**/*.test.ts"] },
+          test: { name: "unit", include: ["tests/*.test.ts", "tests/domain/**/*.test.ts", "tests/photos/**/*.test.ts", "tests/offline/**/*.test.ts", "tests/roadmap/**/*.test.ts"] },
         },
         {
           resolve: { alias },
