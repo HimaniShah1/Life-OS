@@ -14,6 +14,8 @@ import { dayUsage, weekCapacity } from "@/lib/domain/capacity";
 import { formatHours, longDate } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
+import Badges from "@/components/Badges";
+import { getXpSummary } from "@/lib/db/xp";
 import { getHeroSlot } from "@/lib/photos/server";
 import { getToday } from "@/lib/today";
 import AddToggle from "@/components/AddToggle";
@@ -23,7 +25,7 @@ const LINE = "You said you wanted that life. Are you acting like it today?";
 export default async function Home() {
   const today = await getToday();
   const db = getDb();
-  const [goals, settings, hero] = await Promise.all([listGoals(db), getSettings(db), getHeroSlot()]);
+  const [goals, settings, hero, xp] = await Promise.all([listGoals(db), getSettings(db), getHeroSlot(), getXpSummary(db, today)]);
   const tasks = tasksFor(goals, today);
   const next = nextTask(goals, today);
   const usage = dayUsage(goals, today, settings.dailyCapacityHours);
@@ -51,6 +53,7 @@ export default async function Home() {
                 ? `${Math.min(usedPct, 999)}% of today's time used · ${formatHours(left)} left`
                 : `${usedPct}% of today's time used · over by ${formatHours(-left)}`}
           </p>
+          <Badges enabled={settings.gamification} streak={xp.streak} level={xp.level} xp={xp.totalXp} />
         </div>
       </section>
 

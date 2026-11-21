@@ -25,7 +25,7 @@ export function carryRemainder(goal: Goal, nextWeekStart: string): CarryResult {
   const remaining = Math.max(0, goal.target - goal.current);
   const fraction = goal.target > 0 ? remaining / goal.target : 0;
   return {
-    closeThis: { target: goal.current },
+    closeThis: { target: goal.current, estHours: Math.max(0, goal.estHours - quarter(goal.estHours * fraction)) },
     createNext: {
       title: goal.title,
       horizon: goal.horizon,

@@ -1,3 +1,4 @@
+import { isDateString } from "@/lib/domain/dates";
 import { NotFoundError, ValidationError } from "./errors";
 
 /** Runs a handler and turns known errors into JSON responses with the right status. */
@@ -19,6 +20,12 @@ export async function readJson(req: Request): Promise<Record<string, unknown>> {
     if (b && typeof b === "object" && !Array.isArray(b)) return b as Record<string, unknown>;
   } catch {}
   throw new ValidationError("body must be a JSON object");
+}
+
+/** The client's local date from the X-Client-Date header, else the UTC date. XP days follow the client, not the server clock. */
+export function clientDate(req: Request): string {
+  const v = req.headers.get("x-client-date");
+  return isDateString(v) ? v : new Date().toISOString().slice(0, 10);
 }
 
 export function parseId(raw: string): number {

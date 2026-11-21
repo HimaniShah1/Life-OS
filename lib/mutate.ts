@@ -1,3 +1,5 @@
+import { getClientToday } from "@/lib/clientDate";
+
 export interface Op {
   method: "POST" | "PATCH" | "DELETE" | "PUT";
   url: string;
@@ -12,7 +14,7 @@ export async function mutate(op: Op): Promise<MutateResult> {
   try {
     const res = await fetch(op.url, {
       method: op.method,
-      headers: op.body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: { "X-Client-Date": getClientToday(), ...(op.body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: op.body === undefined ? undefined : JSON.stringify(op.body),
     });
     if (res.ok) return { ok: true, queued: false };

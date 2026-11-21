@@ -16,8 +16,9 @@ describe("carryRemainder", () => {
     const g = goal({ id: 6, target: 10, current: 4, unit: "pages", estHours: 5 });
     const r = carryRemainder(g, NEXT);
     if (!("createNext" in r)) throw new Error("expected createNext");
-    expect(r.closeThis).toEqual({ target: 4 });
+    expect(r.closeThis).toEqual({ target: 4, estHours: 2 });
     expect(r.createNext.target).toBe(6);
+    expect(r.createNext.estHours).toBe(3);
     expect(r.createNext.current).toBe(0);
     expect(r.createNext.unit).toBe("pages");
     expect(r.createNext.startDate).toBe("2026-11-23");
