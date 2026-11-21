@@ -25,7 +25,7 @@ export default async function PhotoSlot({
           className="h-full w-full object-cover object-[center_30%]"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs font-medium text-muted">
+        <div className="flex h-full w-full items-center justify-center overflow-hidden break-words p-1 text-center text-[10px] font-medium leading-tight text-muted sm:text-xs">
           {label}
         </div>
       )}

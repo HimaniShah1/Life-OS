@@ -42,21 +42,21 @@ export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
         {tasks.map((t) => {
           const isDone = done[t.id] ?? t.done;
           return (
-            <li key={t.id} className="flex items-center gap-3 py-3">
+            <li key={t.id} className="flex items-center gap-3 py-3.5">
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={isDone}
                 aria-label={`Mark ${t.title} ${isDone ? "not done" : "done"}`}
                 onClick={() => toggle(t)}
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border ${isDone ? "border-text bg-text text-surface" : "border-muted bg-surface"}`}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${isDone ? "border-text bg-text text-surface" : "border-muted"}`}
               >
                 {isDone && <Check size={16} strokeWidth={2} />}
               </button>
-              <Link href={`/goals/${t.id}`} className={`min-w-0 flex-1 truncate text-sm ${isDone ? "text-muted line-through" : ""}`}>
+              <Link href={`/goals/${t.id}`} className={`min-w-0 flex-1 truncate text-[15px] ${isDone ? "text-muted line-through" : ""}`}>
                 {t.title}
               </Link>
-              {t.estHours > 0 && <span className="text-xs text-muted">{formatMinutes(t.estHours)}</span>}
+              {t.estHours > 0 && <span className="text-xs tabular-nums text-muted">{formatMinutes(t.estHours)}</span>}
             </li>
           );
         })}

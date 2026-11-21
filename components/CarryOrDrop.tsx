@@ -48,23 +48,20 @@ export default function CarryOrDrop({ item, weekStart }: { item: UnfinishedItem;
     router.refresh();
   }
 
+  const remaining = planned - doneHours;
   return (
-    <li className="space-y-2 py-3">
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{goal.title}</p>
-          {planned > 0 && (
-            <p className="text-xs text-muted">
-              Planned {formatHours(planned)} · Done {formatHours(doneHours)} · Remaining {formatHours(planned - doneHours)}
-            </p>
-          )}
-        </div>
-        <button type="button" disabled={busy} onClick={carry} className="rounded-lg bg-text px-3 py-2 text-xs text-surface disabled:opacity-60">
-          Carry{planned > 0 ? ` (${formatHours(planned - doneHours)})` : ""}
+    <li className="py-s3">
+      <p className="text-[15px] font-medium">{goal.title}</p>
+      <p className="mt-0.5 text-sm text-muted">
+        {planned > 0 ? <><span className="font-medium text-text">{formatHours(remaining)} remaining</span>{doneHours > 0 && <> · {formatHours(doneHours)} done of {formatHours(planned)}</>}</> : progress > 0 ? `${Math.round(progress * 100)}% done` : "Not started"}
+      </p>
+      <div className="mt-s2 flex items-center gap-s2">
+        <button type="button" disabled={busy} onClick={carry} className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface disabled:opacity-60">
+          Carry{planned > 0 ? ` ${formatHours(remaining)}` : ""} to next week
         </button>
-        <button type="button" disabled={busy} onClick={drop} className="px-2 py-2 text-xs text-muted">Drop</button>
+        <button type="button" disabled={busy} onClick={drop} className="rounded-full border border-border px-5 py-2.5 text-sm text-muted disabled:opacity-60">Drop</button>
       </div>
-      {error && <p role="alert" className="text-xs text-behind">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-behind">{error}</p>}
     </li>
   );
 }

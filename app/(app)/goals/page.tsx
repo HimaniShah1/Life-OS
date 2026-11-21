@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { ClipboardList } from "lucide-react";
-import AddToggle from "@/components/AddToggle";
+import NewGoalButton from "@/components/NewGoalButton";
 import GoalRow from "@/components/GoalRow";
 import HorizonTabs from "@/components/HorizonTabs";
 import { getDb } from "@/lib/db";
@@ -24,23 +23,26 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const other = tops.filter((n) => !current.includes(n)).sort((a, b) => b.startDate.localeCompare(a.startDate));
 
   return (
-    <main className="mx-auto max-w-3xl space-y-s2 p-s2 md:p-s4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-3xl">Goals</h1>
-        <div className="flex items-center gap-2">
-          <Link href="/review" aria-label="Weekly review" className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface"><ClipboardList size={16} strokeWidth={1.5} /></Link>
-          <AddToggle horizon={horizon} />
+    <main className="mx-auto max-w-3xl p-s2 md:p-s4">
+      <header className="flex items-end justify-between pb-s3">
+        <div>
+          <p className="eyebrow">The life I am building</p>
+          <h1 className="text-4xl">Goals</h1>
+        </div>
+        <div className="flex items-center gap-s3">
+          <Link href="/review" className="hidden text-sm text-muted underline-offset-4 hover:underline sm:inline">Weekly review</Link>
+          <NewGoalButton horizon={horizon} />
         </div>
       </header>
       <HorizonTabs active={horizon} />
-      {current.length === 0 && other.length === 0 && <p className="py-s4 text-center text-sm text-muted">No {horizon} goals yet. Press the plus and type one line.</p>}
-      <div className="space-y-2">
+      {current.length === 0 && other.length === 0 && <p className="py-s4 text-center text-sm text-muted">No {horizon} goals yet. Press New goal and name what you are building.</p>}
+      <div className="pt-s2">
         {current.map((n) => <GoalRow key={n.id} node={n} today={today} />)}
       </div>
       {other.length > 0 && (
         <>
-          <h2 className="pt-s2 text-sm font-sans font-medium text-muted">Other periods</h2>
-          <div className="space-y-2">
+          <p className="eyebrow pt-s3">Other periods</p>
+          <div className="pt-s1">
             {other.map((n) => <GoalRow key={n.id} node={n} today={today} />)}
           </div>
         </>

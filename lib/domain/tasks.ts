@@ -59,3 +59,17 @@ export function nextAction(node: GoalNode): GoalNode | null {
 export const childHorizon = (h: Horizon): Horizon => (h === "year" ? "month" : h === "month" ? "week" : "day");
 
 export { addDays, elapsed };
+
+/** The chain of parents above a goal, widest first (year, month, week). */
+export function ancestors(goals: Goal[], id: number): Goal[] {
+  const byId = new Map(goals.map((g) => [g.id, g]));
+  const chain: Goal[] = [];
+  let cur = byId.get(id)?.parentId ?? null;
+  while (cur != null && chain.length < 6) {
+    const g = byId.get(cur);
+    if (!g) break;
+    chain.unshift(g);
+    cur = g.parentId;
+  }
+  return chain;
+}

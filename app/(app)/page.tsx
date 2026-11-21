@@ -1,24 +1,23 @@
 import Link from "next/link";
 import { Settings } from "lucide-react";
+import AddToggle from "@/components/AddToggle";
 import PaceBadge from "@/components/PaceBadge";
 import PhotoSlot from "@/components/PhotoSlot";
-import QuickAdd from "@/components/QuickAdd";
+import ProgressBar from "@/components/ProgressBar";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { getSettings } from "@/lib/db/settings";
-import { defaultSlotFor } from "@/lib/domain/areas";
-import { weekEnd, weekStart } from "@/lib/domain/dates";
-import { dayUsage, weekCapacity } from "@/lib/domain/capacity";
-import { formatHours, longDate } from "@/lib/domain/format";
-import { pace } from "@/lib/domain/progress";
-import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
-import Badges from "@/components/Badges";
 import { getXpSummary } from "@/lib/db/xp";
+import { AREA_LABELS, defaultSlotFor } from "@/lib/domain/areas";
+import { dayUsage, weekCapacity } from "@/lib/domain/capacity";
+import { weekStart } from "@/lib/domain/dates";
+import { formatHours, formatMinutes, longDate } from "@/lib/domain/format";
+import { pace } from "@/lib/domain/progress";
+import { ancestors, glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
 import { getHeroSlot } from "@/lib/photos/server";
 import { getToday } from "@/lib/today";
-import AddToggle from "@/components/AddToggle";
 
 const LINE = "You said you wanted that life. Are you acting like it today?";
 
@@ -33,82 +32,104 @@ export default async function Home() {
   const week = weekSummary(goals, today);
   const cap = weekCapacity(goals, weekStart(today), settings.weeklyCapacityHours);
   const glance = glanceGoals(goals, today);
-  const usedPct = Math.round(usage.usedFraction * 100);
+  const why = next ? ancestors(goals, next.id)[0] : null; // the year goal this task serves
+  const remaining = tasks.filter((t) => !isDone(t));
 
   return (
     <main className="md:p-s4">
-      <section className="relative isolate flex min-h-[420px] flex-col justify-between overflow-hidden bg-[#1a1613] p-s3 text-white md:min-h-[320px] md:rounded-2xl">
+      <section className="relative isolate flex min-h-[300px] flex-col justify-between overflow-hidden bg-[#1a1613] p-s3 text-white md:min-h-[300px] md:rounded-2xl">
         {hero && <div className="absolute inset-0 -z-10"><PhotoSlot slot={hero} className="h-full w-full" /></div>}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/25 to-black/30" />
-        <div className="flex items-center justify-between text-sm">
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/20 to-black/35" />
+        <div className="flex items-center justify-between text-sm text-white/90">
           <span>{longDate(today)}</span>
           <Link href="/settings" aria-label="Settings" className="md:hidden"><Settings size={20} strokeWidth={1.5} /></Link>
         </div>
-        <div className="max-w-md space-y-s1">
-          <h1 className="text-3xl font-semibold leading-tight md:text-4xl">{LINE}</h1>
-          <p className="text-sm text-white/80">
-            {usage.planned === 0
-              ? "Nothing planned yet. Add one task."
-              : left >= 0
-                ? `${Math.min(usedPct, 999)}% of today's time used · ${formatHours(left)} left`
-                : `${usedPct}% of today's time used · over by ${formatHours(-left)}`}
-          </p>
-          <Badges enabled={settings.gamification} streak={xp.streak} level={xp.level} xp={xp.totalXp} />
-        </div>
+        <h1 className="max-w-md text-3xl font-semibold leading-tight md:text-4xl">{LINE}</h1>
       </section>
 
-      <div className="space-y-s3 p-s2 md:grid md:grid-cols-[1.4fr_1fr_1fr] md:items-start md:gap-s3 md:space-y-0 md:px-0 md:pt-s3">
-        <section className="relative z-10 -mt-s5 rounded-2xl bg-surface p-s2 shadow-sm md:mt-0">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg">Today <span className="font-sans text-sm text-muted">· {tasks.length} task{tasks.length === 1 ? "" : "s"}{usage.planned > 0 && ` · ${formatHours(usage.planned)}`}</span></h2>
-            <AddToggle horizon="day" />
-          </div>
-          <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estHours: t.estHours, target: t.target, done: isDone(t) }))} />
-          <div className="mt-s2">
-            <StartNextTask next={next && { id: next.id, title: next.title, actualHours: next.actualHours, target: next.target }} />
-          </div>
-        </section>
-
-        <section className="rounded-2xl bg-surface p-s2 shadow-sm">
-          <h2 className="text-lg">This Week</h2>
-          {week.count === 0 ? (
-            <p className="py-s2 text-sm text-muted">No goals for this week yet.</p>
-          ) : (
-            <>
-              <div className="mt-s1 flex items-end gap-s3">
-                <div><p className="text-2xl font-semibold">{Math.round(week.progress * 100)}%</p><p className="text-xs text-muted">Completed</p></div>
-                <div><p className="text-2xl font-semibold">{Math.round(week.elapsed * 100)}%</p><p className="text-xs text-muted">Time elapsed</p></div>
+      <div className="px-s2 md:grid md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] md:gap-s5 md:px-0">
+        <div>
+          {/* NEXT: the one thing to do now */}
+          <section className="border-b border-border py-s3">
+            <p className="eyebrow">{next ? "Next" : "Today"}</p>
+            {next ? (
+              <div className="mt-s1 flex items-center gap-s2">
+                <div className="min-w-0 flex-1">
+                  <Link href={`/goals/${next.id}`} className="block font-heading text-2xl leading-snug">{next.title}</Link>
+                  <p className="mt-1 text-sm text-muted">
+                    {next.estHours > 0 && <>{formatMinutes(next.estHours)} · </>}
+                    {why ? <>for {why.title}</> : AREA_LABELS[next.area]}
+                  </p>
+                </div>
+                <PhotoSlot slot={defaultSlotFor(next.area)} className="hidden h-16 w-16 shrink-0 rounded-xl sm:block" />
               </div>
-              <div className="mt-s1"><PaceBadge status={week.status} delta={week.delta} /></div>
-              <div className="mt-s2 h-1.5 rounded-full bg-border"><div className="h-full rounded-full bg-text" style={{ width: `${Math.round(week.progress * 100)}%` }} /></div>
-            </>
-          )}
-        </section>
+            ) : (
+              <p className="mt-s1 font-heading text-2xl leading-snug">{tasks.length ? "Everything planned for today is done." : "Nothing planned yet."}</p>
+            )}
+            <div className="mt-s2 flex items-center gap-s2">
+              <StartNextTask next={next && { id: next.id, title: next.title, actualHours: next.actualHours, target: next.target }} />
+              <p className="text-sm text-muted">
+                {usage.planned === 0 ? "Add one small task." : left >= 0 ? `${formatHours(left)} left today` : `Over by ${formatHours(-left)} today`}
+                {settings.gamification && xp.streak > 0 && <> · {xp.streak} day streak</>}
+              </p>
+            </div>
+          </section>
 
-        <section className="rounded-2xl bg-surface p-s2 shadow-sm">
-          <h2 className="text-lg">Capacity</h2>
-          <dl className="mt-s1 space-y-1 text-sm">
-            <div className="flex justify-between"><dt className="text-muted">Planned</dt><dd>{formatHours(cap.planned)}</dd></div>
-            <div className="flex justify-between"><dt className="text-muted">Available</dt><dd>{formatHours(cap.available)}</dd></div>
+          <section className="py-s3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{remaining.length} to go{usage.planned > 0 && ` · ${formatHours(usage.planned)} planned`}</span></h2>
+              <AddToggle horizon="day" label="Add a task for today" />
+            </div>
+            <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estHours: t.estHours, target: t.target, done: isDone(t) }))} />
+          </section>
+        </div>
+
+        {/* Where I stand */}
+        <aside className="border-t border-border py-s3 md:border-t-0">
+          <p className="eyebrow">Where I stand</p>
+          <dl className="mt-s2 grid grid-cols-2 gap-s3 md:grid-cols-1 md:gap-s4">
+            <div>
+              <dt className="text-sm text-muted">This week</dt>
+              {week.count === 0 ? (
+                <dd className="mt-1 text-sm text-muted">No goals for this week yet.</dd>
+              ) : (
+                <dd className="mt-1 space-y-2">
+                  <p className="font-heading text-3xl">{Math.round(week.progress * 100)}%<span className="mt-0.5 block font-sans text-sm text-muted">of {Math.round(week.elapsed * 100)}% time gone</span></p>
+                  <ProgressBar value={week.progress} marker={week.elapsed} />
+                  <PaceBadge status={week.status} delta={week.delta} />
+                </dd>
+              )}
+            </div>
+            <div>
+              <dt className="text-sm text-muted">Weekly capacity</dt>
+              <dd className="mt-1 space-y-2">
+                <p className="font-heading text-3xl">{formatHours(cap.planned)}<span className="mt-0.5 block font-sans text-sm text-muted">of {formatHours(settings.weeklyCapacityHours)}</span></p>
+                <ProgressBar value={settings.weeklyCapacityHours ? cap.planned / settings.weeklyCapacityHours : 0} />
+                <p className={`text-xs font-medium ${cap.over > 0 ? "text-behind" : "text-muted"}`}>{cap.over > 0 ? `Over by ${formatHours(cap.over)}` : `${formatHours(cap.available)} still free`}</p>
+              </dd>
+            </div>
           </dl>
-          {cap.over > 0 && <p className="mt-s1 rounded-lg bg-behind/10 px-3 py-2 text-center text-xs font-medium text-behind">Over by {formatHours(cap.over)}</p>}
-        </section>
+        </aside>
       </div>
 
       {glance.length > 0 && (
-        <section className="space-y-s1 px-s2 md:px-0">
-          <h2 className="text-lg">Goals at a Glance</h2>
-          <div className="grid grid-cols-1 gap-s2 sm:grid-cols-2 md:grid-cols-4">
+        <section className="border-t border-border px-s2 py-s3 md:px-0">
+          <div className="flex items-baseline justify-between">
+            <p className="eyebrow">Why I am doing this</p>
+            <Link href="/goals" className="text-sm text-muted underline-offset-4 hover:underline">All goals</Link>
+          </div>
+          <div className="mt-s2 grid grid-cols-2 gap-s2 md:grid-cols-4">
             {glance.map((g) => {
               const p = pace(g, today);
               return (
-                <Link key={g.id} href={`/goals/${g.id}`} className="flex items-center gap-2 rounded-xl bg-surface p-2 shadow-sm">
-                  <PhotoSlot slot={defaultSlotFor(g.area)} className="h-12 w-12 shrink-0 rounded-lg" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{g.title}</p>
-                    <p className="text-xs text-muted">{Math.round(g.progress * 100)}%</p>
-                    <PaceBadge status={p.status} delta={p.delta} />
+                <Link key={g.id} href={`/goals/${g.id}`} className="group block">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-xl">
+                    <PhotoSlot slot={defaultSlotFor(g.area)} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
+                    <p className="absolute bottom-2 left-3 right-3 text-xs font-medium uppercase tracking-widest text-white/90">{AREA_LABELS[g.area]}</p>
                   </div>
+                  <p className="mt-2 line-clamp-2 text-sm font-medium leading-snug">{g.title}</p>
+                  <p className="mt-1 flex items-center gap-2 text-xs"><span className="tabular-nums text-muted">{Math.round(g.progress * 100)}%</span><PaceBadge status={p.status} delta={p.delta} /></p>
                 </Link>
               );
             })}

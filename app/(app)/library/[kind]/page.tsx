@@ -7,6 +7,8 @@ import NoteSection from "@/components/NoteSection";
 import { getDb } from "@/lib/db";
 import { listItems, listTopics } from "@/lib/db/library";
 import { KIND_INFO, LIBRARY_KINDS, topicProgress, type LibraryKind } from "@/lib/domain/library";
+import PhotoSlot from "@/components/PhotoSlot";
+import ProgressBar from "@/components/ProgressBar";
 import RoadmapButton from "@/components/RoadmapButton";
 import DeleteTopic from "./DeleteTopic";
 
@@ -19,11 +21,15 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
   const loose = items.filter((i) => i.topicId == null);
 
   return (
-    <main className="mx-auto max-w-3xl space-y-s3 p-s2 md:p-s4">
+    <main className="mx-auto max-w-3xl space-y-s4 p-s2 md:p-s4">
       <Link href="/library" className="inline-flex items-center gap-1 text-sm text-muted"><ArrowLeft size={16} strokeWidth={1.5} /> Library</Link>
-      <header>
-        <h1 className="text-3xl">{KIND_INFO[k].title}</h1>
-        <p className="text-sm text-muted">{KIND_INFO[k].blurb}</p>
+      <header className="relative isolate flex h-36 flex-col justify-end overflow-hidden rounded-2xl p-s3 text-white">
+        <div className="absolute inset-0 -z-10"><PhotoSlot slot={KIND_INFO[k].slot} editable className="h-full w-full" /></div>
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-black/75 to-black/10" />
+        <div className="max-w-[60%]">
+          <h1 className="text-4xl">{KIND_INFO[k].title}</h1>
+          <p className="text-sm text-white/85">{KIND_INFO[k].blurb}</p>
+        </div>
       </header>
       <AddTopic kind={k} />
 
@@ -31,22 +37,22 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
         const mine = items.filter((i) => i.topicId === t.id);
         const p = topicProgress(mine);
         return (
-          <section key={t.id} className="space-y-s2 rounded-2xl bg-surface p-s2 shadow-sm">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl">{t.title}</h2>
-              <span className="text-sm text-muted">{p.done}/{p.total}</span>
+          <section key={t.id} className="space-y-s2 border-t border-border pt-s3">
+            <div>
+              <p className="eyebrow">{p.total ? `${p.done} / ${p.total} completed` : "No items yet"}</p>
+              <h2 className="mt-1 text-3xl">{t.title}</h2>
             </div>
-            <div className="h-1.5 rounded-full bg-border"><div className="h-full rounded-full bg-text" style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} /></div>
+            <ProgressBar value={p.total ? p.done / p.total : 0} />
             {k === "learn" && mine.length === 0 && <RoadmapButton topicId={t.id} done={!!t.roadmapAt} />}
             <Checklist key={mine.map((i) => `${i.id}:${i.status}`).join()} items={mine} kind={k} topicId={t.id} />
-            <NoteSection owner={{ type: "topic", id: t.id }} label="Topic notes" />
+            <NoteSection owner={{ type: "topic", id: t.id }} label="My notes" />
             <DeleteTopic id={t.id} title={t.title} />
           </section>
         );
       })}
 
-      <section className="space-y-s2 rounded-2xl bg-surface p-s2 shadow-sm">
-        <h2 className="text-xl">{topics.length ? "Unsorted" : "Items"}</h2>
+      <section className="space-y-s2 border-t border-border pt-s3">
+        <p className="eyebrow">{topics.length ? "Not in a topic yet" : "Items"}</p>
         <Checklist key={loose.map((i) => `${i.id}:${i.status}`).join()} items={loose} kind={k} topicId={null} />
       </section>
     </main>
