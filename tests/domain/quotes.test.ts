@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseQuotes, quoteIndex, timeLeft } from "@/lib/domain/quotes";
+import { DEFAULT_QUOTES, QUOTE_MAX, parseQuotes, quoteIndex, timeLeft } from "@/lib/domain/quotes";
 
 describe("quotes", () => {
   it("parses one per line and drops blanks", () => {
@@ -14,5 +14,15 @@ describe("quotes", () => {
   it("counts days left in the year from the date", () => {
     expect(timeLeft("2026-12-31").year).toBe(1);
     expect(timeLeft("2026-12-01").year).toBe(31);
+  });
+  it("ships enough defaults for two months without a repeat, all within the limits", () => {
+    expect(DEFAULT_QUOTES.length).toBeGreaterThanOrEqual(60);
+    expect(new Set(DEFAULT_QUOTES).size).toBe(DEFAULT_QUOTES.length);
+    for (const q of DEFAULT_QUOTES) {
+      expect(q.length).toBeLessThanOrEqual(QUOTE_MAX);
+      expect(q).not.toMatch(/\u2014/);
+    }
+    const days = Array.from({ length: 60 }, (_, i) => quoteIndex(DEFAULT_QUOTES, `2026-11-${String(1 + (i % 28)).padStart(2, "0")}`));
+    expect(new Set(days.slice(0, 28)).size).toBe(28);
   });
 });

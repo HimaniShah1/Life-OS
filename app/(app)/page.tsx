@@ -38,7 +38,8 @@ export default async function Home() {
   const overToday = usage.planned - settings.dailyCapacityMinutes;
   const week = weekSummary(goals, today);
   const cap = weekCapacity(goals, weekStart(today), settings.weeklyCapacityMinutes);
-  const glance = glanceGoals(goals, today);
+  const hidden = new Set(allAreas.filter((a) => !a.active).map((a) => a.id)); // a hidden life area stays out of the Home glance
+  const glance = glanceGoals(goals.filter((g) => g.lifeAreaId == null || !hidden.has(g.lifeAreaId)), today);
   const arrow = week.status === "ahead" ? "↑ " : week.status === "behind" ? "↓ " : "";
   const showStreak = settings.gamification && settings.streakEnabled && xp.streak > 0;
 
