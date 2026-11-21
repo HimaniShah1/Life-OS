@@ -40,3 +40,28 @@ export function pace(node: GoalNode, onDate: string): { expected: number; delta:
 }
 
 export const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+/** Text for the status pill. `delta` is progress minus time elapsed, as a fraction. */
+export function paceLabel(status: PaceStatus, delta: number): string {
+  const points = Math.round(Math.abs(delta) * 100);
+  switch (status) {
+    case "ahead": return `Ahead by ${points}%`;
+    case "behind": return `Behind by ${points}%`;
+    case "on-track": return "On track";
+    case "not-started": return "Not started";
+    case "ended": return delta >= 0 ? "Finished" : "Ended";
+  }
+}
+
+/** The gap in plain words, no guilt. */
+export function gapSentence(status: PaceStatus, delta: number): string {
+  const n = Math.round(Math.abs(delta) * 100);
+  const pts = `${n} percentage point${n === 1 ? "" : "s"}`;
+  switch (status) {
+    case "behind": return `You are ${pts} behind where you should be.`;
+    case "ahead": return `You are ${pts} ahead of where you should be.`;
+    case "on-track": return n === 0 ? "You are right where you should be." : `You are within ${pts} of where you should be.`;
+    case "not-started": return "This has not started yet.";
+    case "ended": return delta >= 0 ? "This period is over and the goal is done." : `This period is over. It finished ${pts} short.`;
+  }
+}

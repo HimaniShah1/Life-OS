@@ -22,7 +22,7 @@ export default async function PhotoSlot({
           src={`/api/photos/${slot}?v=${encodeURIComponent(info.updatedAt ?? "")}`}
           alt={label}
           loading="lazy"
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover object-[center_30%]"
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center p-2 text-center text-xs font-medium text-muted">

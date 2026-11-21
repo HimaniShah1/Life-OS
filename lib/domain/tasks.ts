@@ -1,0 +1,47 @@
+import { addDays, weekEnd, weekStart } from "./dates";
+import { buildTree, elapsed, pace } from "./progress";
+import type { Goal, GoalNode, Horizon, PaceStatus } from "./types";
+
+export const isDone = (g: Pick<Goal, "target" | "current">) => g.target > 0 && g.current >= g.target;
+
+/** Today's tasks: day goals that start on `date` and have no children, in the order they were added. */
+export function tasksFor(goals: Goal[], date: string): Goal[] {
+  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
+  return goals.filter((g) => g.horizon === "day" && g.startDate === date && !parents.has(g.id)).sort((a, b) => a.id - b.id);
+}
+
+export function nextTask(goals: Goal[], date: string): Goal | null {
+  return tasksFor(goals, date).find((g) => !isDone(g)) ?? null;
+}
+
+const flatten = (nodes: GoalNode[]): GoalNode[] => nodes.flatMap((n) => [n, ...flatten(n.children)]);
+
+export interface WeekSummary {
+  count: number;
+  progress: number;
+  elapsed: number;
+  delta: number;
+  status: PaceStatus;
+}
+
+/** How this week's week-goals are doing against the share of the week gone. */
+export function weekSummary(goals: Goal[], today: string): WeekSummary {
+  const ws = weekStart(today);
+  const we = weekEnd(today);
+  const mine = flatten(buildTree(goals)).filter((n) => n.horizon === "week" && n.startDate === ws);
+  const progress = mine.length ? mine.reduce((s, n) => s + n.progress, 0) / mine.length : 0;
+  const p = pace({ startDate: ws, endDate: we, progress } as GoalNode, today);
+  return { count: mine.length, progress, elapsed: p.expected, delta: p.delta, status: mine.length ? p.status : "not-started" };
+}
+
+const RANK: Record<Horizon, number> = { year: 0, month: 1, week: 2, day: 3 };
+
+/** Top-level goals running today, widest horizon first. */
+export function glanceGoals(goals: Goal[], today: string, limit = 4): GoalNode[] {
+  return buildTree(goals)
+    .filter((n) => n.startDate <= today && n.endDate >= today)
+    .sort((a, b) => RANK[a.horizon] - RANK[b.horizon] || a.id - b.id)
+    .slice(0, limit);
+}
+
+export { addDays, elapsed };

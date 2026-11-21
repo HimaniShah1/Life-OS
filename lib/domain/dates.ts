@@ -31,3 +31,9 @@ export const yearRange = (s: string) => {
 /** Formats a date label in en-IN, e.g. "21 Nov". Uses UTC so it matches the stored string. */
 export const label = (s: string) =>
   new Date(toMs(s)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** A real calendar date in YYYY-MM-DD form (rejects 2026-02-31). */
+export function isDateString(s: unknown): s is string {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  return fromMs(toMs(s)) === s;
+}

@@ -3,6 +3,6 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 initOpenNextCloudflareForDev();
 
-const config: NextConfig = {};
+const config: NextConfig = { turbopack: { root: import.meta.dirname } };
 
 export default config;
