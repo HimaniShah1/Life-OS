@@ -5,6 +5,7 @@ import { getSettings } from "@/lib/db/settings";
 import { KIND_INFO, LIBRARY_KINDS, kindBinding } from "@/lib/domain/library";
 import { getAreas, getImageBindings, getImages } from "@/lib/server/data";
 import MantraForm from "./MantraForm";
+import QuotesForm from "./QuotesForm";
 import LifeAreasEditor from "./LifeAreasEditor";
 import { AddImage, BindingPicker, ImageActions } from "./ImageLibrary";
 import SettingsForm from "./SettingsForm";
@@ -28,6 +29,12 @@ export default async function SettingsPage() {
         <h2 className="text-2xl">Your mantra</h2>
         <p className="text-sm text-muted">The line over the picture on Home. Leave it empty and save to go back to the default.</p>
         <MantraForm mantra={s.mantra} />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-2xl">Quotes that keep you moving</h2>
+        <p className="text-sm text-muted">One per line. Home shows one a day beside the quick actions. Save it empty to go back to the defaults.</p>
+        <QuotesForm quotes={s.quotes} />
       </section>
 
       <section className="space-y-2">

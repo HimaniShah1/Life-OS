@@ -16,9 +16,9 @@ export default function QuickActions({ areas, tasks, goals }: { areas: LifeArea[
   const close = () => setOpen(null);
   const icon = { size: 22, strokeWidth: 1.5 } as const;
   return (
-    <section aria-labelledby="quick-actions" className="mx-s2 mt-s3 rounded-2xl bg-surface p-s2 md:mx-0">
+    <section aria-labelledby="quick-actions" className="flex flex-col rounded-2xl bg-surface p-s2">
       <h2 id="quick-actions" className="flex items-center gap-2 text-xl"><Zap size={18} strokeWidth={1.5} /> Quick actions</h2>
-      <div className="mt-s2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+      <div className="mt-s2 grid flex-1 auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <button type="button" onClick={() => setOpen("year")} className={tile}><Target {...icon} /> New goal</button>
         <button type="button" onClick={() => setOpen("day")} className={tile}><CheckSquare {...icon} /> Add task</button>
         <button type="button" onClick={() => setOpen("log")} className={tile}><LineChart {...icon} /> Log progress</button>

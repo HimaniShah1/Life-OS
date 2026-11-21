@@ -6,6 +6,7 @@ import PendingTasks from "@/components/PendingTasks";
 import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import QuickActions from "@/components/QuickActions";
+import QuoteCard from "@/components/QuoteCard";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
@@ -17,6 +18,7 @@ import { dayUsage, remainingMinutes, weekCapacity } from "@/lib/domain/capacity"
 import { weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
+import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
 import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
 import { getAreaLookup, getAreas, getHeroImageId } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
@@ -120,11 +122,14 @@ export default async function Home() {
         </section>
       )}
 
-      <QuickActions
-        areas={allAreas.filter((a) => a.active)}
-        tasks={open.map((t) => ({ id: t.id, title: t.title, actualMinutes: t.actualMinutes }))}
-        goals={goals.filter((g) => g.status !== "dropped" && g.status !== "completed").map((g) => ({ id: g.id, title: g.title }))}
-      />
+      <div className="mx-s2 mt-s3 grid gap-s2 md:mx-0 lg:grid-cols-[1.7fr_1fr]">
+        <QuickActions
+          areas={allAreas.filter((a) => a.active)}
+          tasks={open.map((t) => ({ id: t.id, title: t.title, actualMinutes: t.actualMinutes }))}
+          goals={goals.filter((g) => g.status !== "dropped" && g.status !== "completed").map((g) => ({ id: g.id, title: g.title }))}
+        />
+        <QuoteCard quotes={settings.quotes} start={quoteIndex(settings.quotes, today)} weekLeft={timeLeft(today).week} yearLeft={timeLeft(today).year} />
+      </div>
     </main>
   );
 }

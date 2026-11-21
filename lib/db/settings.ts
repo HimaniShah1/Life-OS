@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { setWeekStartsOn } from "@/lib/domain/dates";
 import { DEFAULT_MANTRA, MANTRA_MAX } from "@/lib/domain/mantra";
+import { DEFAULT_QUOTES, parseQuotes, QUOTE_MAX, QUOTES_MAX } from "@/lib/domain/quotes";
 import { ValidationError } from "./errors";
 
 export { todayIn } from "@/lib/clientDate";
@@ -20,10 +21,12 @@ export interface Settings {
   timezone: string;
   /** The line over the Home hero. */
   mantra: string;
+  /** Lines shown beside the quick actions. */
+  quotes: string[];
 }
 
 export const SETTING_KEYS = [
-  "weekly_capacity_hours", "daily_capacity_hours", "gamification", "streak_enabled", "xp_enabled", "week_start_day", "timezone", "mantra",
+  "weekly_capacity_hours", "daily_capacity_hours", "gamification", "streak_enabled", "xp_enabled", "week_start_day", "timezone", "mantra", "quotes",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -61,6 +64,7 @@ export async function getSettings(db: D1Database): Promise<Settings> {
     weekStartDay,
     timezone: isTimezone(m.timezone ?? "") ? (m.timezone ?? "") : "",
     mantra: m.mantra?.trim() ? m.mantra : DEFAULT_MANTRA,
+    quotes: parseQuotes(m.quotes ?? "").length ? parseQuotes(m.quotes ?? "") : DEFAULT_QUOTES,
   };
 }
 
@@ -85,6 +89,16 @@ export async function setSetting(db: D1Database, key: string, value: string): Pr
       return;
     }
     value = text;
+  }
+  if (key === "quotes") {
+    const lines = parseQuotes(value);
+    if (lines.length > QUOTES_MAX) throw new ValidationError(`Keep it to ${QUOTES_MAX} quotes at most`);
+    if (lines.some((l) => l.length > QUOTE_MAX)) throw new ValidationError(`Each quote can be ${QUOTE_MAX} characters at most`);
+    if (lines.length === 0) {
+      await db.prepare("DELETE FROM settings WHERE key = 'quotes'").run(); // empty means the defaults
+      return;
+    }
+    value = lines.join("\n");
   }
   await db
     .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")

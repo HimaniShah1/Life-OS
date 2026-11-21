@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createGoal, deleteGoal, listGoals, moveGoal, updateGoal, ValidationError } from "@/lib/db/goals";
 import { weekStart } from "@/lib/domain/dates";
 import { DEFAULT_MANTRA, MANTRA_MAX } from "@/lib/domain/mantra";
+import { DEFAULT_QUOTES } from "@/lib/domain/quotes";
 import { getSettings, setSetting } from "@/lib/db/settings";
 import { getReview, saveReview } from "@/lib/db/reviews";
 
@@ -223,5 +224,19 @@ describe("mantra", () => {
   });
   it("rejects one that is too long", async () => {
     await expect(setSetting(db, "mantra", "x".repeat(MANTRA_MAX + 1))).rejects.toThrow(ValidationError);
+  });
+});
+
+describe("quotes", () => {
+  it("defaults, saves clean lines and restores the defaults when saved empty", async () => {
+    await setSetting(db, "quotes", "");
+    expect((await getSettings(db)).quotes).toEqual(DEFAULT_QUOTES);
+    await setSetting(db, "quotes", "  Go.  \n\n Now   please. ");
+    expect((await getSettings(db)).quotes).toEqual(["Go.", "Now please."]);
+    await setSetting(db, "quotes", "  \n ");
+    expect((await getSettings(db)).quotes).toEqual(DEFAULT_QUOTES);
+  });
+  it("rejects a quote that is too long", async () => {
+    await expect(setSetting(db, "quotes", "x".repeat(201))).rejects.toThrow(ValidationError);
   });
 });
