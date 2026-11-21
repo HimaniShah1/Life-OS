@@ -1,0 +1,16 @@
+{
+  "name": "goals-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "goals-db",
+      "database_id": "REPLACE_AFTER_d1_create",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

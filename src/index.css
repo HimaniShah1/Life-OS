@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* Look: Linear's structure (hairline panels, tight tracking, quiet surfaces)
+   with a teal accent. The design skill bans violet, so Linear's lavender is swapped out. */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-ahead: var(--ahead);
+  --color-on-track: var(--on-track);
+  --color-behind: var(--behind);
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --background: #f7f8f8;
+  --foreground: #14161a;
+  --card: #ffffff;
+  --muted: #eef0f1;
+  --muted-foreground: #5f656d;
+  --border: #e1e4e6;
+  --primary: #0f8b7e;
+  --primary-foreground: #ffffff;
+  --destructive: #c8372d;
+  --ahead: #1f9d55;
+  --on-track: #0f8b7e;
+  --behind: #b7791f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #08090a;
+    --foreground: #f7f8f8;
+    --card: #0f1011;
+    --muted: #17181a;
+    --muted-foreground: #8a8f98;
+    --border: #23252a;
+    --primary: #2bb5a4;
+    --primary-foreground: #04120f;
+    --destructive: #f0706a;
+    --ahead: #3ecf7a;
+    --on-track: #2bb5a4;
+    --behind: #e5a93d;
+  }
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss03";
+  letter-spacing: -0.01em;
+}
+h1, h3 { letter-spacing: -0.02em; }
+* { border-color: var(--border); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+input[type="checkbox"] { accent-color: var(--primary); }
+.tabular { font-variant-numeric: tabular-nums; }

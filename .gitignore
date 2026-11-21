@@ -1,0 +1,11 @@
+node_modules
+dist
+.wrangler
+.dev.vars
+.next
+.open-next
+.superpowers
+.playwright-cli
+docs/design/photos
+Screenshot*.png
+*.log
