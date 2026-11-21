@@ -4,18 +4,19 @@ import AddToggle from "@/components/AddToggle";
 import GoalEditor from "@/components/GoalEditor";
 import PathTree from "@/components/PathTree";
 import ProgressBar from "@/components/ProgressBar";
-import PhotoSlot from "@/components/PhotoSlot";
+import Photo from "@/components/Photo";
+import GoalActions from "@/components/GoalActions";
 import ProgressControl from "@/components/ProgressControl";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
-import { AREA_LABELS, defaultSlotFor } from "@/lib/domain/areas";
 import { label } from "@/lib/domain/dates";
 import { formatMinutes } from "@/lib/domain/format";
 import { buildTree, gapSentence, pace } from "@/lib/domain/progress";
 import { ancestors, childHorizon, isDone, nextAction } from "@/lib/domain/tasks";
 import type { GoalNode } from "@/lib/domain/types";
+import { getAreaLookup, getAreas } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
 import { notFound } from "next/navigation";
 import NoteSection from "@/components/NoteSection";
@@ -34,6 +35,7 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
   if (!Number.isInteger(id) || id <= 0) notFound();
   const today = await getToday();
   const goals = await listGoals(getDb());
+  const areas = await getAreaLookup();
   const node = find(buildTree(goals), id);
   if (!node) notFound();
 
@@ -48,10 +50,11 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
   return (
     <main className="mx-auto max-w-2xl space-y-s4 p-s2 md:p-s4">
       <Link href="/goals" className="inline-flex items-center gap-1 text-sm text-muted"><ArrowLeft size={16} strokeWidth={1.5} /> Goals</Link>
-      <PhotoSlot slot={defaultSlotFor(node.area)} editable className="aspect-[16/8] rounded-2xl" />
+      <Photo id={areas.imageId(node)} label={areas.name(node)} change={{ kind: "goal", id: node.id }} changeImageId={node.imageId} aspect="landscape" className="aspect-[16/8] rounded-2xl" />
       <header className="space-y-1">
-        <p className="eyebrow">{AREA_LABELS[node.area] ?? node.area}</p>
+        <p className="eyebrow">{areas.name(node)}</p>
         <h1 className="text-3xl leading-tight md:text-4xl">{node.title}</h1>
+        {node.description && <p className="max-w-prose whitespace-pre-line text-sm text-muted">{node.description}</p>}
         <p className="text-sm text-muted">{year} {node.horizon === "year" ? "goal" : node.horizon} · {label(node.startDate)} to {label(node.endDate)}</p>
       </header>
 
@@ -67,7 +70,7 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
       )}
       {node.children.length === 0 && !measurable && (
         <section className="space-y-1"><p className="eyebrow">Status</p>
-          <TaskList tasks={[{ id: node.id, title: isDone(node) ? "Done" : "Mark as done", estHours: node.estHours, target: node.target, done: isDone(node) }]} />
+          <TaskList tasks={[{ id: node.id, title: isDone(node) ? "Done" : "Mark as done", estMinutes: node.estMinutes, target: node.target, done: isDone(node) }]} />
         </section>
       )}
 
@@ -78,9 +81,9 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
             <>
               <div>
                 <Link href={`/goals/${next.id}`} className="block font-heading text-2xl leading-snug">{next.title}</Link>
-                {next.estHours > 0 && <p className="mt-1 text-sm text-muted">{formatMinutes(next.estHours)}</p>}
+                {next.estMinutes > 0 && <p className="mt-1 text-sm text-muted">{formatMinutes(next.estMinutes)}</p>}
               </div>
-              <StartNextTask next={{ id: next.id, title: next.title, actualHours: next.actualHours, target: next.target }} />
+              <StartNextTask next={{ id: next.id, title: next.title, actualMinutes: next.actualMinutes, target: next.target }} />
             </>
           ) : (
             <p className="text-sm text-muted">Everything under this goal is done.</p>
@@ -94,14 +97,15 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
             <p className="eyebrow">The path</p>
             <h2 className="text-xl">From the goal to today {node.children.length > 0 && <span className="font-sans text-sm text-muted">{doneCount} of {node.children.length} steps done</span>}</h2>
           </div>
-          <AddToggle horizon={childHorizon(node.horizon)} parentId={node.id} area={node.area} label="Add a milestone" text="Add milestone" />
+          <AddToggle horizon={childHorizon(node.horizon)} parentId={node.id} lifeAreaId={node.lifeAreaId} label="Add a milestone" text="Add milestone" />
         </div>
         <PathTree chain={chain} current={node} />
         {node.children.length === 0 && <p className="text-sm text-muted">No milestones yet. Break this into one small step.</p>}
       </section>
 
       <NoteSection owner={{ type: "goal", id: node.id }} />
-      <GoalEditor goal={node} />
+      <GoalActions id={node.id} status={node.status} leaf={node.children.length === 0} />
+      <GoalEditor goal={node} areas={(await getAreas()).filter((a) => a.active || a.id === node.lifeAreaId)} />
     </main>
   );
 }

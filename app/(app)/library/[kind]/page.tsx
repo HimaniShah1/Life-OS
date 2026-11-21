@@ -6,8 +6,9 @@ import Checklist from "@/components/Checklist";
 import NoteSection from "@/components/NoteSection";
 import { getDb } from "@/lib/db";
 import { listItems, listTopics } from "@/lib/db/library";
-import { KIND_INFO, LIBRARY_KINDS, topicProgress, type LibraryKind } from "@/lib/domain/library";
-import PhotoSlot from "@/components/PhotoSlot";
+import { KIND_INFO, LIBRARY_KINDS, kindBinding, topicProgress, type LibraryKind } from "@/lib/domain/library";
+import { getImageBindings } from "@/lib/server/data";
+import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import RoadmapButton from "@/components/RoadmapButton";
 import DeleteTopic from "./DeleteTopic";
@@ -19,12 +20,13 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
   const db = getDb();
   const [topics, items] = await Promise.all([listTopics(db, k), listItems(db, k)]);
   const loose = items.filter((i) => i.topicId == null);
+  const bound = (await getImageBindings())[kindBinding(k)] ?? null;
 
   return (
     <main className="mx-auto max-w-3xl space-y-s4 p-s2 md:p-s4">
       <Link href="/library" className="inline-flex items-center gap-1 text-sm text-muted"><ArrowLeft size={16} strokeWidth={1.5} /> Library</Link>
       <header className="relative isolate flex h-36 flex-col justify-end overflow-hidden rounded-2xl p-s3 text-white">
-        <div className="absolute inset-0 -z-10"><PhotoSlot slot={KIND_INFO[k].slot} editable className="h-full w-full" /></div>
+        <div className="absolute inset-0 -z-10"><Photo id={bound} label={KIND_INFO[k].title} change={{ kind: "binding", key: kindBinding(k) }} aspect="landscape" className="h-full w-full" /></div>
         <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-black/75 to-black/10" />
         <div className="max-w-[60%]">
           <h1 className="text-4xl">{KIND_INFO[k].title}</h1>

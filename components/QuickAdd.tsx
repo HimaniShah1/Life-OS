@@ -3,7 +3,6 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { getClientToday } from "@/lib/clientDate";
 import { defaultDates } from "@/lib/domain/quickadd";
-import type { AreaKey } from "@/lib/domain/areas";
 import type { Horizon } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
 
@@ -11,14 +10,14 @@ import { mutate } from "@/lib/mutate";
 export default function QuickAdd({
   horizon,
   parentId,
-  area,
+  lifeAreaId,
   autoFocus,
   placeholder,
   onDone,
 }: {
   horizon: Horizon;
   parentId?: number | null;
-  area?: AreaKey;
+  lifeAreaId?: number | null;
   autoFocus?: boolean;
   placeholder?: string;
   onDone?: () => void;
@@ -39,7 +38,7 @@ export default function QuickAdd({
       method: "POST",
       url: "/api/goals",
       id,
-      body: { title: t, horizon, parentId: parentId ?? null, area, clientOpId: id, ...defaultDates(horizon, getClientToday()) },
+      body: { title: t, horizon, parentId: parentId ?? null, lifeAreaId: lifeAreaId ?? null, clientOpId: id, ...defaultDates(horizon, getClientToday()) },
     });
     busy.current = false;
     if (!res.ok) return setError(res.error);

@@ -9,7 +9,7 @@ import { mutate } from "@/lib/mutate";
 export interface TaskItem {
   id: number;
   title: string;
-  estHours: number;
+  estMinutes: number;
   target: number;
   done: boolean;
 }
@@ -26,7 +26,7 @@ export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
     const next = !(done[t.id] ?? t.done);
     setDone((d) => ({ ...d, [t.id]: next }));
     setError("");
-    const res = await mutate({ method: "PATCH", url: `/api/goals/${t.id}`, body: { current: next ? t.target : 0 } });
+    const res = await mutate({ method: "PATCH", url: `/api/goals/${t.id}`, body: { status: next ? "completed" : "planned" } });
     pending.current.delete(t.id);
     if (!res.ok) {
       setDone((d) => ({ ...d, [t.id]: !next }));
@@ -56,7 +56,7 @@ export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
               <Link href={`/goals/${t.id}`} className={`min-w-0 flex-1 truncate text-[15px] ${isDone ? "text-muted line-through" : ""}`}>
                 {t.title}
               </Link>
-              {t.estHours > 0 && <span className="text-xs tabular-nums text-muted">{formatMinutes(t.estHours)}</span>}
+              {t.estMinutes > 0 && <span className="text-xs tabular-nums text-muted">{formatMinutes(t.estMinutes)}</span>}
             </li>
           );
         })}

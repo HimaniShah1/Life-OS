@@ -1,21 +1,21 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AREAS, AREA_LABELS, type AreaKey } from "@/lib/domain/areas";
-import type { Goal, Horizon } from "@/lib/domain/types";
+import type { Goal, Horizon, LifeArea } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
 
 const field = "w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm";
 
-export default function GoalEditor({ goal }: { goal: Goal }) {
+export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeArea[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({
-    title: goal.title, area: goal.area as AreaKey, horizon: goal.horizon as Horizon, startDate: goal.startDate, endDate: goal.endDate,
-    target: String(goal.target), current: String(goal.current), unit: goal.unit, estHours: String(goal.estHours),
+    title: goal.title, description: goal.description, lifeAreaId: String(goal.lifeAreaId ?? ""), horizon: goal.horizon as Horizon,
+    startDate: goal.startDate, endDate: goal.endDate, target: String(goal.target), current: String(goal.current), unit: goal.unit,
+    estMinutes: String(goal.estMinutes),
   });
   const [error, setError] = useState("");
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -23,7 +23,11 @@ export default function GoalEditor({ goal }: { goal: Goal }) {
     const res = await mutate({
       method: "PATCH",
       url: `/api/goals/${goal.id}`,
-      body: { ...f, target: Number(f.target), current: Number(f.current), estHours: Number(f.estHours) },
+      body: {
+        title: f.title, description: f.description, lifeAreaId: f.lifeAreaId ? Number(f.lifeAreaId) : null, horizon: f.horizon,
+        startDate: f.startDate, endDate: f.endDate, target: Number(f.target), current: Number(f.current), unit: f.unit,
+        estMinutes: Math.round(Number(f.estMinutes)),
+      },
     });
     if (!res.ok) return setError(res.error);
     setOpen(false);
@@ -31,7 +35,7 @@ export default function GoalEditor({ goal }: { goal: Goal }) {
   }
 
   async function remove() {
-    if (!confirm("Delete this goal and everything under it?")) return;
+    if (!confirm("Delete this goal and everything under it for good? To keep the history, drop it instead.")) return;
     const res = await mutate({ method: "DELETE", url: `/api/goals/${goal.id}` });
     if (!res.ok) return setError(res.error);
     router.push("/goals");
@@ -40,25 +44,29 @@ export default function GoalEditor({ goal }: { goal: Goal }) {
 
   if (!open) return <button type="button" onClick={() => setOpen(true)} className="text-sm text-muted underline">Edit goal</button>;
   return (
-    <form onSubmit={save} className="space-y-2 rounded-2xl bg-surface p-s2 shadow-sm">
+    <form onSubmit={save} className="space-y-2 border-t border-border pt-s2">
       <label className="block text-xs text-muted">Title<input className={field} value={f.title} onChange={set("title")} /></label>
+      <label className="block text-xs text-muted">Description<textarea rows={2} className={field} value={f.description} onChange={set("description")} /></label>
       <div className="grid grid-cols-2 gap-2">
-        <label className="block text-xs text-muted">Area
-          <select className={field} value={f.area} onChange={set("area")}>{AREAS.map((a) => <option key={a} value={a}>{AREA_LABELS[a]}</option>)}</select>
+        <label className="block text-xs text-muted">Life area
+          <select className={field} value={f.lifeAreaId} onChange={set("lifeAreaId")}>
+            <option value="">None</option>
+            {areas.map((a) => <option key={a.id} value={a.id}>{a.name}{a.active ? "" : " (hidden)"}</option>)}
+          </select>
         </label>
-        <label className="block text-xs text-muted">Horizon
+        <label className="block text-xs text-muted">Level
           <select className={field} value={f.horizon} onChange={set("horizon")}>{(["year", "month", "week", "day"] as const).map((h) => <option key={h}>{h}</option>)}</select>
         </label>
         <label className="block text-xs text-muted">Start<input type="date" className={field} value={f.startDate} onChange={set("startDate")} /></label>
-        <label className="block text-xs text-muted">End<input type="date" className={field} value={f.endDate} onChange={set("endDate")} /></label>
+        <label className="block text-xs text-muted">Target date<input type="date" className={field} value={f.endDate} onChange={set("endDate")} /></label>
         <label className="block text-xs text-muted">Done so far<input type="number" step="any" className={field} value={f.current} onChange={set("current")} /></label>
         <label className="block text-xs text-muted">Target<input type="number" step="any" min="0" className={field} value={f.target} onChange={set("target")} /></label>
         <label className="block text-xs text-muted">Unit (optional)<input className={field} value={f.unit} onChange={set("unit")} /></label>
-        <label className="block text-xs text-muted">Estimated hours<input type="number" step="any" min="0" className={field} value={f.estHours} onChange={set("estHours")} /></label>
+        <label className="block text-xs text-muted">Estimated minutes<input type="number" step="5" min="0" className={field} value={f.estMinutes} onChange={set("estMinutes")} /></label>
       </div>
       {error && <p role="alert" className="text-xs text-behind">{error}</p>}
       <div className="flex items-center gap-2">
-        <button className="rounded-lg bg-text px-4 py-2 text-sm text-surface">Save</button>
+        <button className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface">Save</button>
         <button type="button" onClick={() => setOpen(false)} className="px-3 py-2 text-sm text-muted">Cancel</button>
         <button type="button" onClick={remove} className="ml-auto px-3 py-2 text-sm text-behind">Delete</button>
       </div>

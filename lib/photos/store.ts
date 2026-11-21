@@ -1,5 +1,5 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
-import { getSlotKey, setSlotPhoto, slotExists } from "@/lib/db/photos";
+import { getImageRow, markImageFile, type ASPECTS } from "@/lib/db/images";
 
 export interface PhotoEnv {
   DB: D1Database;
@@ -20,41 +20,44 @@ export function sniffImage(b: Uint8Array): string | null {
   return null;
 }
 
-export async function getPhoto(env: PhotoEnv, slot: string): Promise<Response> {
-  if (!(await slotExists(env.DB, slot))) return json("No such photo slot", 404);
-  const key = await getSlotKey(env.DB, slot);
-  if (!key) return json("No photo in this slot", 404);
-  const obj = await env.PHOTOS.get(key);
-  if (!obj) return json("No photo in this slot", 404);
+/** Serves one image by id. The route sits behind Cloudflare Access, so this is never public. */
+export async function getImageFile(env: PhotoEnv, id: number): Promise<Response> {
+  const row = await getImageRow(env.DB, id);
+  if (!row?.r2_key) return json("No image here", 404);
+  const obj = await env.PHOTOS.get(row.r2_key);
+  if (!obj) return json("No image here", 404);
   return new Response(obj.body as unknown as BodyInit, {
     headers: {
       "Content-Type": obj.httpMetadata?.contentType ?? "image/webp",
-      "Cache-Control": "private, max-age=300",
+      // The page asks with ?v=updatedAt, so a replaced image is fetched fresh while an unchanged one is cached.
+      "Cache-Control": "private, max-age=3600",
     },
   });
 }
 
-export async function putPhoto(env: PhotoEnv, slot: string, req: Request): Promise<Response> {
-  if (!(await slotExists(env.DB, slot))) return json("No such photo slot", 404);
+/** Validates an uploaded file field and returns its bytes and real type, or an error response. */
+export async function readUpload(req: Request): Promise<{ bytes: Uint8Array; type: string; form: FormData } | Response> {
   const declared = Number(req.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_BYTES + 64 * 1024) return json("That photo is over 15 MB. Pick a smaller one.", 413);
-
-  let file: unknown;
+  let form: FormData;
   try {
-    file = (await req.formData()).get("file");
+    form = await req.formData();
   } catch {
     return json("Upload a photo as a form field named file", 400);
   }
+  const file = form.get("file");
   if (!(file instanceof File)) return json("Upload a photo as a form field named file", 400);
   if (file.size > MAX_BYTES) return json("That photo is over 15 MB. Pick a smaller one.", 413);
-
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffImage(bytes);
   if (!type) return json("That file is not an image this app can store. Use a JPEG, PNG or WebP photo.", 415);
+  return { bytes, type, form };
+}
 
-  // One key per slot, so a replacement overwrites and the old file never lingers.
-  const key = `slots/${slot}.webp`;
+/** Writes the file for an existing image id. A replacement overwrites the same key, so references never change. */
+export async function putImageFile(env: PhotoEnv, id: number, bytes: Uint8Array, type: string, aspect?: (typeof ASPECTS)[number]) {
+  const row = await getImageRow(env.DB, id);
+  const key = row?.r2_key ?? `images/${id}.webp`;
   await env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: type } });
-  await setSlotPhoto(env.DB, slot, key);
-  return Response.json({ ok: true });
+  return markImageFile(env.DB, id, key, aspect);
 }

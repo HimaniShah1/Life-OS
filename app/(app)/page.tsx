@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import PaceBadge from "@/components/PaceBadge";
-import PhotoSlot from "@/components/PhotoSlot";
+import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
@@ -10,13 +10,12 @@ import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { getSettings } from "@/lib/db/settings";
 import { getXpSummary } from "@/lib/db/xp";
-import { AREA_LABELS, defaultSlotFor } from "@/lib/domain/areas";
 import { dayUsage, weekCapacity } from "@/lib/domain/capacity";
 import { weekStart } from "@/lib/domain/dates";
-import { formatHours, formatMinutes, longDate } from "@/lib/domain/format";
+import { formatDuration, formatMinutes, longDate } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { ancestors, glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
-import { getHeroSlot } from "@/lib/photos/server";
+import { getAreaLookup, getHeroImageId } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
 
 const LINE = "You said you wanted that life. Are you acting like it today?";
@@ -24,13 +23,13 @@ const LINE = "You said you wanted that life. Are you acting like it today?";
 export default async function Home() {
   const today = await getToday();
   const db = getDb();
-  const [goals, settings, hero, xp] = await Promise.all([listGoals(db), getSettings(db), getHeroSlot(), getXpSummary(db, today)]);
+  const [goals, settings, hero, xp, areas] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup()]);
   const tasks = tasksFor(goals, today);
   const next = nextTask(goals, today);
-  const usage = dayUsage(goals, today, settings.dailyCapacityHours);
-  const left = settings.dailyCapacityHours - usage.planned;
+  const usage = dayUsage(goals, today, settings.dailyCapacityMinutes);
+  const left = settings.dailyCapacityMinutes - usage.planned;
   const week = weekSummary(goals, today);
-  const cap = weekCapacity(goals, weekStart(today), settings.weeklyCapacityHours);
+  const cap = weekCapacity(goals, weekStart(today), settings.weeklyCapacityMinutes);
   const glance = glanceGoals(goals, today);
   const why = next ? ancestors(goals, next.id)[0] : null; // the year goal this task serves
   const remaining = tasks.filter((t) => !isDone(t));
@@ -38,7 +37,7 @@ export default async function Home() {
   return (
     <main className="md:p-s4">
       <section className="relative isolate flex min-h-[300px] flex-col justify-between overflow-hidden bg-[#1a1613] p-s3 text-white md:min-h-[300px] md:rounded-2xl">
-        {hero && <div className="absolute inset-0 -z-10"><PhotoSlot slot={hero} className="h-full w-full" /></div>}
+        {hero != null && <div className="absolute inset-0 -z-10"><Photo id={hero} className="h-full w-full" /></div>}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/20 to-black/35" />
         <div className="flex items-center justify-between text-sm text-white/90">
           <span>{longDate(today)}</span>
@@ -57,19 +56,19 @@ export default async function Home() {
                 <div className="min-w-0 flex-1">
                   <Link href={`/goals/${next.id}`} className="block font-heading text-2xl leading-snug">{next.title}</Link>
                   <p className="mt-1 text-sm text-muted">
-                    {next.estHours > 0 && <>{formatMinutes(next.estHours)} · </>}
-                    {why ? <>for {why.title}</> : AREA_LABELS[next.area]}
+                    {next.estMinutes > 0 && <>{formatMinutes(next.estMinutes)} · </>}
+                    {why ? <>for {why.title}</> : areas.name(next)}
                   </p>
                 </div>
-                <PhotoSlot slot={defaultSlotFor(next.area)} className="hidden h-16 w-16 shrink-0 rounded-xl sm:block" />
+                <Photo id={areas.imageId(next)} label={areas.name(next)} className="hidden h-16 w-16 shrink-0 rounded-xl sm:block" />
               </div>
             ) : (
               <p className="mt-s1 font-heading text-2xl leading-snug">{tasks.length ? "Everything planned for today is done." : "Nothing planned yet."}</p>
             )}
             <div className="mt-s2 flex items-center gap-s2">
-              <StartNextTask next={next && { id: next.id, title: next.title, actualHours: next.actualHours, target: next.target }} />
+              <StartNextTask next={next && { id: next.id, title: next.title, actualMinutes: next.actualMinutes, target: next.target }} />
               <p className="text-sm text-muted">
-                {usage.planned === 0 ? "Add one small task." : left >= 0 ? `${formatHours(left)} left today` : `Over by ${formatHours(-left)} today`}
+                {usage.planned === 0 ? "Add one small task." : left >= 0 ? `${formatDuration(left)} left today` : `Over by ${formatDuration(-left)} today`}
                 {settings.gamification && xp.streak > 0 && <> · {xp.streak} day streak</>}
               </p>
             </div>
@@ -77,10 +76,10 @@ export default async function Home() {
 
           <section className="py-s3">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{remaining.length} to go{usage.planned > 0 && ` · ${formatHours(usage.planned)} planned`}</span></h2>
+              <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{remaining.length} to go{usage.planned > 0 && ` · ${formatDuration(usage.planned)} planned`}</span></h2>
               <AddToggle horizon="day" label="Add a task for today" />
             </div>
-            <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estHours: t.estHours, target: t.target, done: isDone(t) }))} />
+            <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t) }))} />
           </section>
         </div>
 
@@ -103,9 +102,9 @@ export default async function Home() {
             <div>
               <dt className="text-sm text-muted">Weekly capacity</dt>
               <dd className="mt-1 space-y-2">
-                <p className="font-heading text-3xl">{formatHours(cap.planned)}<span className="mt-0.5 block font-sans text-sm text-muted">of {formatHours(settings.weeklyCapacityHours)}</span></p>
-                <ProgressBar value={settings.weeklyCapacityHours ? cap.planned / settings.weeklyCapacityHours : 0} />
-                <p className={`text-xs font-medium ${cap.over > 0 ? "text-behind" : "text-muted"}`}>{cap.over > 0 ? `Over by ${formatHours(cap.over)}` : `${formatHours(cap.available)} still free`}</p>
+                <p className="font-heading text-3xl">{formatDuration(cap.planned)}<span className="mt-0.5 block font-sans text-sm text-muted">of {formatDuration(settings.weeklyCapacityMinutes)}</span></p>
+                <ProgressBar value={settings.weeklyCapacityMinutes ? cap.planned / settings.weeklyCapacityMinutes : 0} />
+                <p className={`text-xs font-medium ${cap.over > 0 ? "text-behind" : "text-muted"}`}>{cap.over > 0 ? `Over by ${formatDuration(cap.over)}` : `${formatDuration(cap.available)} still free`}</p>
               </dd>
             </div>
           </dl>
@@ -124,9 +123,9 @@ export default async function Home() {
               return (
                 <Link key={g.id} href={`/goals/${g.id}`} className="group block">
                   <div className="relative aspect-[4/5] overflow-hidden rounded-xl">
-                    <PhotoSlot slot={defaultSlotFor(g.area)} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
+                    <Photo id={areas.imageId(g)} label={areas.name(g)} className="h-full w-full transition-transform duration-500 group-hover:scale-105" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-                    <p className="absolute bottom-2 left-3 right-3 text-xs font-medium uppercase tracking-widest text-white/90">{AREA_LABELS[g.area]}</p>
+                    <p className="absolute bottom-2 left-3 right-3 text-xs font-medium uppercase tracking-widest text-white/90">{areas.name(g)}</p>
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm font-medium leading-snug">{g.title}</p>
                   <p className="mt-1 flex items-center gap-2 text-xs"><span className="tabular-nums text-muted">{Math.round(g.progress * 100)}%</span><PaceBadge status={p.status} delta={p.delta} /></p>

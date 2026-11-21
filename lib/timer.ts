@@ -4,7 +4,7 @@ export interface RunningTimer {
   goalId: number;
   title: string;
   startedAt: number;
-  baseHours: number;
+  baseMinutes: number;
   /** The goal's target, so "Done" can complete it. */
   target: number;
 }
@@ -26,15 +26,15 @@ export function startTimer(t: Omit<RunningTimer, "startedAt">) {
   } catch {}
   emit();
 }
-/** Clears the timer and returns the hours worked in total on that goal, or null if none was running. */
-export function stopTimer(): { goalId: number; actualHours: number } | null {
+/** Clears the timer and returns the minutes worked in total on that goal, or null if none was running. */
+export function stopTimer(): { goalId: number; actualMinutes: number } | null {
   const t = read();
   if (!t) return null;
   try {
     localStorage.removeItem(KEY);
   } catch {}
   emit();
-  return { goalId: t.goalId, actualHours: t.baseHours + (Date.now() - t.startedAt) / 3_600_000 };
+  return { goalId: t.goalId, actualMinutes: Math.round(t.baseMinutes + (Date.now() - t.startedAt) / 60_000) };
 }
 export const subscribeTimer = (fn: () => void) => {
   window.addEventListener("life-os-timer", fn);

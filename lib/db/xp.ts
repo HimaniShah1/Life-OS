@@ -2,15 +2,15 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { levelFor, streak, xpEligible, xpForGoal } from "@/lib/domain/gamify";
 import type { Goal } from "@/lib/domain/types";
 
-type G = Pick<Goal, "id" | "horizon" | "estHours" | "target" | "current">;
+type G = Pick<Goal, "id" | "horizon" | "estMinutes" | "status">;
 
 /**
- * Keeps one XP event per finished day or week goal. Finishing twice awards once, and unticking removes it.
+ * Keeps one XP event per finished day or week goal. Finishing twice awards once, and reopening removes it.
  * Returns the points awarded by this call (0 when nothing new was awarded). `day` is the client's local date.
+ * The numbers come from XP_RULES, never from here.
  */
-export async function awardIfCompleted(db: D1Database, goal: G, day: string): Promise<number> {
-  const done = goal.target > 0 && goal.current >= goal.target;
-  if (!done || !xpEligible(goal)) {
+export async function awardXP(db: D1Database, goal: G, day: string): Promise<number> {
+  if (goal.status !== "completed" || !xpEligible(goal)) {
     await db.prepare("DELETE FROM xp_events WHERE goal_id = ?").bind(goal.id).run();
     return 0;
   }
@@ -31,6 +31,7 @@ export interface XpSummary {
   level: number;
   intoLevel: number;
   toNext: number;
+  /** Days that had an XP-earning completion, newest first. Real events only. */
   history: { goalId: number; title: string; points: number; day: string }[];
 }
 

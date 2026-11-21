@@ -33,7 +33,7 @@ describe("goal detail copy", () => {
     expect(gapSentence("on-track", 0)).toBe("You are right where you should be.");
   });
   it("copy has no guilt words and no em dash", () => {
-    const all = [gapSentence("behind", -0.3), gapSentence("ended", -0.3), paceLabel("behind", -0.3)].join(" ");
+    const all = [gapSentence("behind", -0.3), gapSentence("overdue", -0.3), paceLabel("behind", -0.3)].join(" ");
     expect(all).not.toMatch(/—|fail|lazy|shame|should have/i);
   });
 });

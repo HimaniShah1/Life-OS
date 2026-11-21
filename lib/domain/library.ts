@@ -32,9 +32,12 @@ export const topicProgress = (items: Pick<LibraryItem, "status">[]) => ({
   total: items.length,
 });
 
-export const KIND_INFO: Record<LibraryKind, { title: string; blurb: string; slot: string }> = {
-  learn: { title: "Learn", blurb: "Structured learning, topics and roadmaps", slot: "study" },
-  watch: { title: "Watch", blurb: "Videos, talks, courses", slot: "watch" },
-  read: { title: "Read", blurb: "Books, articles, notes", slot: "read" },
-  do: { title: "Do", blurb: "Experiences, places, projects", slot: "do" },
+export const KIND_INFO: Record<LibraryKind, { title: string; blurb: string }> = {
+  learn: { title: "Learn", blurb: "Structured learning, topics and roadmaps" },
+  watch: { title: "Watch", blurb: "Videos, talks, courses" },
+  read: { title: "Read", blurb: "Books, articles, notes" },
+  do: { title: "Do", blurb: "Experiences, places, projects" },
 };
+
+/** The image binding key a Library tile reads its picture from. */
+export const kindBinding = (k: LibraryKind) => `library:${k}`;

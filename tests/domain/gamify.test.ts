@@ -3,15 +3,15 @@ import { levelFor, streak, visibleBadges, xpEligible, xpForGoal } from "@/lib/do
 
 describe("xp", () => {
   it("xp is awarded for day and week goals only", () => {
-    expect(xpForGoal({ horizon: "day", estHours: 0 })).toBe(10);
-    expect(xpForGoal({ horizon: "week", estHours: 2 })).toBe(30);
-    expect(xpForGoal({ horizon: "month", estHours: 2 })).toBe(0);
-    expect(xpForGoal({ horizon: "year", estHours: 2 })).toBe(0);
+    expect(xpForGoal({ horizon: "day", estMinutes: 0 })).toBe(10);
+    expect(xpForGoal({ horizon: "week", estMinutes: 120 })).toBe(30);
+    expect(xpForGoal({ horizon: "month", estMinutes: 120 })).toBe(0);
+    expect(xpForGoal({ horizon: "year", estMinutes: 120 })).toBe(0);
     expect(xpEligible({ horizon: "week" })).toBe(true);
   });
   it("scales with hours and never goes below the base", () => {
-    expect(xpForGoal({ horizon: "day", estHours: 1.5 })).toBe(25);
-    expect(xpForGoal({ horizon: "day", estHours: -3 })).toBe(10);
+    expect(xpForGoal({ horizon: "day", estMinutes: 90 })).toBe(25);
+    expect(xpForGoal({ horizon: "day", estMinutes: -180 })).toBe(10);
   });
 });
 
@@ -53,5 +53,14 @@ describe("badges", () => {
     const stats = { streak: 3, level: 2, xp: 120 };
     expect(visibleBadges(false, stats)).toBeNull();
     expect(visibleBadges(true, stats)).toEqual(stats);
+  });
+});
+
+import { XP_RULES } from "@/lib/domain/gamify";
+describe("XP_RULES", () => {
+  it("holds every number the formula uses", () => {
+    expect(XP_RULES.base).toBe(10);
+    expect(XP_RULES.perHour).toBe(10);
+    expect(levelFor(XP_RULES.firstLevel).level).toBe(2);
   });
 });

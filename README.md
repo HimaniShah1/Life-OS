@@ -34,7 +34,7 @@ For the roadmap helper locally, put `ANTHROPIC_API_KEY=...` in `.dev.vars` (see 
 ### Check it is private
 
 - Open the URL in a private window: the Access login must appear.
-- In the same window open `/api/photos/career`: it must also ask you to sign in.
+- In the same window open `/api/images/1`: it must also ask you to sign in.
 - Sign in on your phone, add it to the home screen, turn on airplane mode, tick a task, turn airplane mode off, and confirm the tick saved once.
 
 When those pass, delete the `legacy/` folder (the old Vite app) and commit.
@@ -42,7 +42,7 @@ When those pass, delete the `legacy/` folder (the old Vite app) and commit.
 ## How it works
 
 - **Access is the only login.** There is no login code in the app. Access sits in front of the whole hostname, including the photo route.
-- **Photos** live in a private R2 bucket and are served only by `/api/photos/[slot]`. Settings has a grid of every slot with Change photo, plus a way to add custom slots. The browser resizes to WebP at 2000 px before upload.
+- **Photos** live in a private R2 bucket and are served only by `/api/images/[id]`. Settings lists every image, with where it is used. Adding or replacing one opens a cropper: pan, zoom, pick the shape, preview, save. The browser saves the cropped result as WebP at 2000 px at most.
 - **"Today" comes from your device.** The browser stores its local date in a `today` cookie, so a server running in UTC never shows tomorrow's tasks at 11 pm.
 - **Offline writes** go into an IndexedDB queue and replay in order. Each write carries an id the server uses to apply it once. If Access has expired the session, the write stays queued and the app shows "Sign in again to sync". Photo uploads and roadmaps need a connection.
 - **Pace** is progress minus share of the period elapsed. Within 10 points is on track.

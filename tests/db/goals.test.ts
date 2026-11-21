@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createGoal, deleteGoal, listGoals, updateGoal, ValidationError } from "@/lib/db/goals";
+import { createGoal, deleteGoal, listGoals, moveGoal, updateGoal, ValidationError } from "@/lib/db/goals";
+import { weekStart } from "@/lib/domain/dates";
 import { getSettings, setSetting } from "@/lib/db/settings";
 import { getReview, saveReview } from "@/lib/db/reviews";
 
@@ -38,7 +39,9 @@ describe("createGoal validation", () => {
 
   it("defaults target to 1 and returns camelCase", async () => {
     const g = await createGoal(db, base);
-    expect(g).toMatchObject({ target: 1, current: 0, area: "life", actualHours: 0, parentId: null, horizon: "week" });
+    expect(g).toMatchObject({ target: 1, current: 0, lifeAreaId: null, status: "planned", description: "", estMinutes: 0, actualMinutes: 0, imageId: null, parentId: null, horizon: "week" });
+    expect(g.sortOrder).toBeGreaterThan(0);
+    expect(g.updatedAt).toBeTruthy();
   });
 
   it("applying the same client op id twice creates one goal", async () => {
@@ -86,13 +89,15 @@ describe("parent and child dates", () => {
 });
 
 describe("updateGoal", () => {
-  it("sets completed_at when current reaches target and clears it when it drops", async () => {
+  it("sets completed_at and status when current reaches target, and clears them when it drops", async () => {
     const g = await createGoal(db, { ...base, target: 5 });
     expect(g.completedAt).toBeNull();
     const done = await updateGoal(db, g.id, { current: 5 });
     expect(done.completedAt).not.toBeNull();
+    expect(done.status).toBe("completed");
     const undone = await updateGoal(db, g.id, { current: 3 });
     expect(undone.completedAt).toBeNull();
+    expect(undone.status).toBe("in_progress");
   });
 
   it("keeps the original completed_at when updated again while still complete", async () => {
@@ -141,5 +146,67 @@ describe("settings and reviews", () => {
     await saveReview(db, "2026-11-16", { wins: "a", blockers: "b", nextFocus: "c" });
     await saveReview(db, "2026-11-16", { wins: "a2", blockers: "b", nextFocus: "c" });
     expect(await getReview(db, "2026-11-16")).toMatchObject({ weekStart: "2026-11-16", wins: "a2" });
+  });
+});
+
+describe("hierarchy rules", () => {
+  it("a child must sit below its parent's level, and levels may be skipped", async () => {
+    const year = await createGoal(db, { ...base, horizon: "year", startDate: "2026-01-01", endDate: "2026-12-31" });
+    await expect(createGoal(db, { ...base, horizon: "year", parentId: year.id })).rejects.toThrow(/cannot sit under/);
+    const day = await createGoal(db, { ...base, horizon: "day", parentId: year.id, startDate: "2026-11-17", endDate: "2026-11-17" });
+    expect(day.parentId).toBe(year.id);
+  });
+
+  it("moveGoal reparents a goal and refuses a loop", async () => {
+    const a = await createGoal(db, { ...base, horizon: "month", startDate: "2026-11-01", endDate: "2026-11-30" });
+    const b = await createGoal(db, { ...base, horizon: "month", startDate: "2026-11-01", endDate: "2026-11-30" });
+    const w = await createGoal(db, { ...base, parentId: a.id });
+    const moved = await moveGoal(db, w.id, { parentId: b.id });
+    expect(moved.parentId).toBe(b.id);
+    await expect(moveGoal(db, a.id, { parentId: w.id })).rejects.toThrow(ValidationError);
+  });
+
+  it("rejects an unknown life area or image", async () => {
+    await expect(createGoal(db, { ...base, lifeAreaId: 99999 })).rejects.toThrow(/life area/);
+    await expect(createGoal(db, { ...base, imageId: 99999 })).rejects.toThrow(/image/);
+  });
+
+  it("estimated time is whole minutes", async () => {
+    await expect(createGoal(db, { ...base, estMinutes: 12.5 })).rejects.toThrow(ValidationError);
+    expect((await createGoal(db, { ...base, estMinutes: 45 })).estMinutes).toBe(45);
+  });
+
+  it("new goals are ordered by sortOrder", async () => {
+    const a = await createGoal(db, base);
+    const b = await createGoal(db, base);
+    expect(b.sortOrder).toBeGreaterThan(a.sortOrder);
+  });
+});
+
+describe("settings", () => {
+  it("stores week start, timezone and the separate streak and XP switches", async () => {
+    await setSetting(db, "week_start_day", "0");
+    await setSetting(db, "timezone", "Asia/Kolkata");
+    await setSetting(db, "streak_enabled", "off");
+    await setSetting(db, "xp_enabled", "off");
+    const s = await getSettings(db);
+    expect(s).toMatchObject({ weekStartDay: 0, timezone: "Asia/Kolkata", streakEnabled: false, xpEnabled: false });
+    expect(weekStart("2026-11-18")).toBe("2026-11-15"); // a Sunday start
+    await setSetting(db, "week_start_day", "1");
+    await setSetting(db, "timezone", "");
+    await setSetting(db, "streak_enabled", "on");
+    await setSetting(db, "xp_enabled", "on");
+    await getSettings(db); // reading settings applies the week start
+    expect(weekStart("2026-11-18")).toBe("2026-11-16");
+  });
+  it("rejects a bad week day or timezone", async () => {
+    await expect(setSetting(db, "week_start_day", "9")).rejects.toThrow(ValidationError);
+    await expect(setSetting(db, "timezone", "Mars/Base")).rejects.toThrow(ValidationError);
+  });
+  it("capacity comes back in hours and minutes", async () => {
+    await setSetting(db, "weekly_capacity_hours", "12");
+    const s = await getSettings(db);
+    expect(s.weeklyCapacityMinutes).toBe(720);
+    await setSetting(db, "weekly_capacity_hours", "10");
   });
 });

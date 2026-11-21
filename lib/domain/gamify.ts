@@ -1,13 +1,24 @@
 import { addDays } from "./dates";
 import type { Goal } from "./types";
 
-/** Only finished day and week goals pay, so a parent never pays twice for its children's work. */
-export const xpEligible = (g: Pick<Goal, "horizon">) => g.horizon === "day" || g.horizon === "week";
+/** Every XP number lives here. Screens and routes read these rules, never their own numbers. */
+export const XP_RULES = {
+  /** Only finished goals of these types pay, so a parent never pays twice for its children's work. */
+  eligibleHorizons: ["day", "week"] as readonly string[],
+  /** Points for any finished task. */
+  base: 10,
+  /** Extra points per estimated hour. */
+  perHour: 10,
+  /** XP for level 1 to 2, then this many more for each level after. */
+  firstLevel: 100,
+  levelStep: 50,
+} as const;
 
-/** Builder's proposal, for Himani to approve: 10 points plus 10 per estimated hour. */
-export function xpForGoal(g: Pick<Goal, "horizon" | "estHours">): number {
+export const xpEligible = (g: Pick<Goal, "horizon">) => XP_RULES.eligibleHorizons.includes(g.horizon);
+
+export function xpForGoal(g: Pick<Goal, "horizon" | "estMinutes">): number {
   if (!xpEligible(g)) return 0;
-  return 10 + Math.round(10 * Math.max(0, g.estHours));
+  return XP_RULES.base + Math.round((XP_RULES.perHour * Math.max(0, g.estMinutes)) / 60);
 }
 
 /** Consecutive days with a completion, counted back from today. Still alive if today is empty but yesterday is not. */
@@ -26,11 +37,11 @@ export function streak(completedDates: string[], today: string): number {
 export function levelFor(totalXp: number): { level: number; intoLevel: number; toNext: number } {
   let level = 1;
   let left = Math.max(0, Math.floor(totalXp));
-  let need = 100;
+  let need: number = XP_RULES.firstLevel;
   while (left >= need) {
     left -= need;
     level += 1;
-    need += 50;
+    need += XP_RULES.levelStep;
   }
   return { level, intoLevel: left, toNext: need - left };
 }

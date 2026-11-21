@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveToday, localDateString } from "@/lib/clientDate";
 import { glanceGoals, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
-import { formatHours, formatMinutes } from "@/lib/domain/format";
+import { formatDuration, formatMinutes } from "@/lib/domain/format";
 import { goal } from "./domain/helpers";
 
 const day = (id: number, over = {}) => goal({ id, horizon: "day", startDate: "2026-11-21", endDate: "2026-11-21", ...over });
@@ -64,9 +64,9 @@ describe("week summary and glance", () => {
 
 describe("format", () => {
   it("formats hours and minutes", () => {
-    expect(formatHours(4 + 1 / 3)).toBe("4h 20m");
-    expect(formatHours(0.75)).toBe("45m");
-    expect(formatHours(2)).toBe("2h");
-    expect(formatMinutes(1.5)).toBe("90 min");
+    expect(formatDuration(260)).toBe("4h 20m");
+    expect(formatDuration(45)).toBe("45m");
+    expect(formatDuration(120)).toBe("2h");
+    expect(formatMinutes(90)).toBe("90 min");
   });
 });

@@ -6,14 +6,16 @@ const TEXT: Record<PaceStatus, string> = {
   behind: "text-behind",
   "on-track": "text-info",
   "not-started": "text-muted",
-  ended: "text-muted",
+  completed: "text-ahead",
+  overdue: "text-behind",
 };
 const DOT: Record<PaceStatus, string> = {
   ahead: "bg-ahead",
   behind: "bg-behind",
   "on-track": "bg-info",
   "not-started": "bg-muted",
-  ended: "bg-muted",
+  completed: "bg-ahead",
+  overdue: "bg-behind",
 };
 
 /** Status as a dot and a few words. No pill: the colour is the only decoration. */

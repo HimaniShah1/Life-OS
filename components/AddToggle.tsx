@@ -1,12 +1,11 @@
 "use client";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import type { AreaKey } from "@/lib/domain/areas";
 import type { Horizon } from "@/lib/domain/types";
 import QuickAdd from "./QuickAdd";
 
 /** The black square plus that opens a one-field add form in place. */
-export default function AddToggle({ horizon, parentId, area, label, text }: { horizon: Horizon; parentId?: number; area?: AreaKey; label?: string; text?: string }) {
+export default function AddToggle({ horizon, parentId, lifeAreaId, label, text }: { horizon: Horizon; parentId?: number; lifeAreaId?: number | null; label?: string; text?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={text ? "w-full" : "flex-1 pl-2"}>
@@ -18,7 +17,7 @@ export default function AddToggle({ horizon, parentId, area, label, text }: { ho
       </div>
       {open && (
         <div className="mt-2 text-left">
-          <QuickAdd horizon={horizon} parentId={parentId} area={area} autoFocus onDone={() => setOpen(false)} />
+          <QuickAdd horizon={horizon} parentId={parentId} lifeAreaId={lifeAreaId} autoFocus onDone={() => setOpen(false)} />
         </div>
       )}
     </div>

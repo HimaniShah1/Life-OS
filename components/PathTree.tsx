@@ -50,7 +50,7 @@ function Below({ node }: { node: GoalNode }) {
       {leaf ? (
         <div>
           <span className="eyebrow mt-1 block">{node.horizon} · {label(node.startDate)}</span>
-          <TaskList tasks={[{ id: node.id, title: node.title, estHours: node.estHours, target: node.target, done: isDone(node) }]} />
+          <TaskList tasks={[{ id: node.id, title: node.title, estMinutes: node.estMinutes, target: node.target, done: isDone(node) }]} />
         </div>
       ) : (
         <>

@@ -1,17 +1,17 @@
 import Link from "next/link";
 import PaceBadge from "@/components/PaceBadge";
-import PhotoSlot from "@/components/PhotoSlot";
+import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { getSettings } from "@/lib/db/settings";
 import { getXpSummary } from "@/lib/db/xp";
-import { AREA_LABELS, defaultSlotFor } from "@/lib/domain/areas";
 import { weekCapacity, weekLeaves } from "@/lib/domain/capacity";
 import { addDays, label, weekStart } from "@/lib/domain/dates";
-import { formatHours } from "@/lib/domain/format";
+import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { glanceGoals, isDone, weekSummary } from "@/lib/domain/tasks";
+import { getAreaLookup } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
 
 const DAYS = 28;
@@ -21,7 +21,8 @@ export default async function ProgressPage() {
   const db = getDb();
   const [goals, settings, s] = await Promise.all([listGoals(db), getSettings(db), getXpSummary(db, today)]);
   const ws = weekStart(today);
-  const cap = weekCapacity(goals, ws, settings.weeklyCapacityHours);
+  const areas = await getAreaLookup();
+  const cap = weekCapacity(goals, ws, settings.weeklyCapacityMinutes);
   const leaves = weekLeaves(goals, ws);
   const doneCount = leaves.filter(isDone).length;
   const week = weekSummary(goals, today);
@@ -39,7 +40,7 @@ export default async function ProgressPage() {
 
       <section className="space-y-s2 border-t border-border pt-s3">
         <p className="eyebrow">Work finished this week</p>
-        <p className="font-heading text-5xl">{doneCount}<span className="mt-1 block font-sans text-sm text-muted">of {leaves.length} planned task{leaves.length === 1 ? "" : "s"} · {formatHours(cap.completed)} of {formatHours(cap.planned)}</span></p>
+        <p className="font-heading text-5xl">{doneCount}<span className="mt-1 block font-sans text-sm text-muted">of {leaves.length} planned task{leaves.length === 1 ? "" : "s"} · {formatDuration(cap.completed)} of {formatDuration(cap.planned)}</span></p>
         {week.count > 0 && (
           <div className="space-y-2">
             <ProgressBar value={week.progress} marker={week.elapsed} />
@@ -59,9 +60,9 @@ export default async function ProgressPage() {
               return (
                 <li key={g.id}>
                   <Link href={`/goals/${g.id}`} className="flex items-center gap-s2 py-s2">
-                    <PhotoSlot slot={defaultSlotFor(g.area)} className="h-14 w-14 shrink-0 rounded-lg" />
+                    <Photo id={areas.imageId(g)} label={areas.name(g)} className="h-14 w-14 shrink-0 rounded-lg" />
                     <div className="min-w-0 flex-1 space-y-1.5">
-                      <p className="eyebrow">{AREA_LABELS[g.area]}</p>
+                      <p className="eyebrow">{areas.name(g)}</p>
                       <p className="truncate text-[15px] font-medium">{g.title}</p>
                       <ProgressBar value={g.progress} marker={p.expected} />
                       <PaceBadge status={p.status} delta={p.delta} />

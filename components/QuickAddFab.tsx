@@ -1,10 +1,11 @@
 "use client";
 import { Plus } from "lucide-react";
 import { useState } from "react";
+import type { LifeArea } from "@/lib/domain/types";
 import NewGoal from "./NewGoal";
 
 /** The black square plus, one tap from every screen. */
-export default function QuickAddFab() {
+export default function QuickAddFab({ areas }: { areas: LifeArea[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -16,7 +17,7 @@ export default function QuickAddFab() {
       >
         <Plus size={24} strokeWidth={1.5} />
       </button>
-      <NewGoal open={open} onClose={() => setOpen(false)} horizon="day" />
+      <NewGoal open={open} onClose={() => setOpen(false)} horizon="day" areas={areas} />
     </>
   );
 }

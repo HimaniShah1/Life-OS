@@ -6,24 +6,29 @@ import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { getReview } from "@/lib/db/reviews";
 import { getSettings } from "@/lib/db/settings";
-import { overPlannedWarning, weekCapacity, weekLeaves } from "@/lib/domain/capacity";
+import { doneMinutes, overPlannedWarning, weekCapacity, weekLeaves } from "@/lib/domain/capacity";
 import { addDays, isDateString, isoWeek, label, weekEnd, weekStart } from "@/lib/domain/dates";
-import { formatHours } from "@/lib/domain/format";
-import { isDone } from "@/lib/domain/tasks";
+import { formatDuration } from "@/lib/domain/format";
 import { getToday } from "@/lib/today";
+
+const CLOSED_LABEL = { carried_forward: "Carried forward", dropped: "Dropped", skipped: "Skipped" } as const;
 
 export default async function ReviewPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const { week } = await searchParams;
   const today = await getToday();
-  const ws = weekStart(isDateString(week) ? week : today);
   const db = getDb();
-  const [goals, settings, saved] = await Promise.all([listGoals(db), getSettings(db), getReview(db, ws)]);
+  const settings = await getSettings(db); // sets the week start before any date maths below
+  const ws = weekStart(isDateString(week) ? week : today);
+  const nextWs = addDays(ws, 7);
+  const [goals, saved] = await Promise.all([listGoals(db), getReview(db, ws)]);
 
-  const cap = weekCapacity(goals, ws, settings.weeklyCapacityHours);
+  const cap = weekCapacity(goals, ws, settings.weeklyCapacityMinutes);
+  const nextCap = weekCapacity(goals, nextWs, settings.weeklyCapacityMinutes);
   const warning = overPlannedWarning(cap);
   const inWeek = weekLeaves(goals, ws);
-  const actual = inWeek.reduce((s, g) => s + g.actualHours, 0);
-  const unfinished = inWeek.filter((g) => !isDone(g));
+  const tracked = inWeek.reduce((s, g) => s + g.actualMinutes, 0);
+  const unfinished = inWeek.filter((g) => g.status === "planned" || g.status === "in_progress");
+  const closed = inWeek.filter((g) => g.status === "carried_forward" || g.status === "dropped" || g.status === "skipped");
 
   return (
     <main className="mx-auto max-w-2xl space-y-s4 p-s2 md:p-s4">
@@ -37,10 +42,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         </div>
       </header>
 
-      <section className="grid grid-cols-3 divide-x divide-border border-y border-border py-s2 text-center">
-        <div><p className="eyebrow">Planned</p><p className="mt-1 font-heading text-2xl">{formatHours(cap.planned)}</p></div>
-        <div><p className="eyebrow">Completed</p><p className="mt-1 font-heading text-2xl">{formatHours(cap.completed)}</p>{actual > 0 && <p className="text-xs text-muted">{formatHours(actual)} tracked</p>}</div>
-        <div><p className="eyebrow">Capacity</p><p className="mt-1 font-heading text-2xl">{formatHours(settings.weeklyCapacityHours)}</p></div>
+      <section className="grid grid-cols-2 gap-y-s2 border-y border-border py-s2 text-center sm:grid-cols-4 sm:divide-x sm:divide-border">
+        <div><p className="eyebrow">Planned</p><p className="mt-1 font-heading text-2xl">{formatDuration(cap.planned)}</p></div>
+        <div><p className="eyebrow">Completed</p><p className="mt-1 font-heading text-2xl">{formatDuration(cap.completed)}</p>{tracked > 0 && <p className="text-xs text-muted">{formatDuration(tracked)} tracked</p>}</div>
+        <div><p className="eyebrow">Remaining</p><p className="mt-1 font-heading text-2xl">{formatDuration(cap.remaining)}</p></div>
+        <div><p className="eyebrow">Capacity</p><p className="mt-1 font-heading text-2xl">{formatDuration(settings.weeklyCapacityMinutes)}</p></div>
       </section>
 
       {warning && (
@@ -53,15 +59,31 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           <h2 className="text-2xl">{unfinished.length === 0 ? "Nothing left over" : "What happens to each of these?"}</h2>
         </div>
         {unfinished.length === 0 ? (
-          <p className="text-sm text-muted">Everything planned this week is done.</p>
+          <p className="text-sm text-muted">Everything still planned this week is done.</p>
         ) : (
           <ul className="divide-y divide-border border-y border-border">
-            {unfinished.map((g) => (
-              <CarryOrDrop key={g.id} weekStart={ws} item={{ goal: g, progress: g.target > 0 ? Math.min(1, g.current / g.target) : 0 }} />
-            ))}
+            {unfinished.map((g) => <CarryOrDrop key={g.id} weekStart={ws} goal={g} />)}
           </ul>
         )}
+        <p className="text-sm text-muted">
+          Next week ({label(nextWs)}) has <span className="font-medium text-text">{formatDuration(nextCap.planned)}</span> planned of {formatDuration(settings.weeklyCapacityMinutes)}
+          {nextCap.over > 0 ? <span className="text-behind">, over by {formatDuration(nextCap.over)}</span> : <>, {formatDuration(nextCap.available)} free</>}.
+        </p>
       </section>
+
+      {closed.length > 0 && (
+        <section className="space-y-s1">
+          <p className="eyebrow">Already decided</p>
+          <ul className="divide-y divide-border border-y border-border text-sm">
+            {closed.map((g) => (
+              <li key={g.id} className="flex items-center gap-3 py-2.5">
+                <span className="min-w-0 flex-1 truncate">{g.title}</span>
+                <span className="text-xs text-muted">{CLOSED_LABEL[g.status as keyof typeof CLOSED_LABEL]}{doneMinutes(g) > 0 && ` · ${formatDuration(doneMinutes(g))} done`}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="space-y-s1">
         <div>

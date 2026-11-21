@@ -26,13 +26,12 @@ export default function TimerBar() {
   if (!t) return null;
 
   async function stop(complete: boolean) {
-    const target = t?.target ?? 1;
     const r = stopTimer();
     if (!r) return;
     const res = await mutate({
       method: "PATCH",
       url: `/api/goals/${r.goalId}`,
-      body: complete ? { actualHours: r.actualHours, current: target } : { actualHours: r.actualHours },
+      body: complete ? { actualMinutes: r.actualMinutes, status: "completed" } : { actualMinutes: r.actualMinutes },
     });
     if (!res.ok) return setError(res.error);
     router.refresh();

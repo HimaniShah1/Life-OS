@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { buildTree } from "@/lib/domain/progress";
 import type { GoalNode, Horizon } from "@/lib/domain/types";
+import { getAreaLookup, getAreas } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
 
 const HORIZONS: Horizon[] = ["year", "month", "week", "day"];
@@ -15,6 +16,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const { h } = await searchParams;
   const horizon: Horizon = HORIZONS.includes(h as Horizon) ? (h as Horizon) : "year";
   const today = await getToday();
+  const areas = await getAreaLookup();
   const nodes = flatten(buildTree(await listGoals(getDb()))).filter((n) => n.horizon === horizon);
   // Only list a goal at the top if its parent is not already on this tab.
   const ids = new Set(nodes.map((n) => n.id));
@@ -31,19 +33,19 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         </div>
         <div className="flex items-center gap-s3">
           <Link href="/review" className="hidden text-sm text-muted underline-offset-4 hover:underline sm:inline">Weekly review</Link>
-          <NewGoalButton horizon={horizon} />
+          <NewGoalButton horizon={horizon} areas={(await getAreas()).filter((a) => a.active)} />
         </div>
       </header>
       <HorizonTabs active={horizon} />
       {current.length === 0 && other.length === 0 && <p className="py-s4 text-center text-sm text-muted">No {horizon} goals yet. Press New goal and name what you are building.</p>}
       <div className="pt-s2">
-        {current.map((n) => <GoalRow key={n.id} node={n} today={today} />)}
+        {current.map((n) => <GoalRow key={n.id} node={n} today={today} areas={areas} />)}
       </div>
       {other.length > 0 && (
         <>
           <p className="eyebrow pt-s3">Other periods</p>
           <div className="pt-s1">
-            {other.map((n) => <GoalRow key={n.id} node={n} today={today} />)}
+            {other.map((n) => <GoalRow key={n.id} node={n} today={today} areas={areas} />)}
           </div>
         </>
       )}

@@ -1,42 +1,51 @@
 import { addDays } from "./dates";
+import { doneMinutes } from "./capacity";
 import type { NewGoal } from "@/lib/db/goals";
 import type { Goal } from "./types";
 
-const quarter = (h: number) => Math.round(h * 4) / 4;
-
-export type CarryResult =
-  | { closeThis: Partial<Goal>; createNext: NewGoal }
-  | { move: Partial<Goal> };
+export interface CarryPlan {
+  /** Minutes still owed, carried into next week. */
+  remainingMinutes: number;
+  /** How this week's goal is closed. It keeps what was done and is marked carried forward. */
+  closeThis: Partial<Goal>;
+  /** Next week's goal, for the remainder only. */
+  createNext: NewGoal;
+}
 
 /**
- * What "Carry" does to an unfinished goal at the weekly review.
- * Nothing done: move the whole goal to next week. Partly done: close this week at what was done
- * and create next week's goal for the remainder only, with estimated hours in proportion.
+ * What "Carry remaining time" does to an unfinished goal at the weekly review.
+ * Planned 90 and done 30 carries 60. The old goal keeps its 30 as history and is marked carried forward.
  * A day task leaves its week container, because that container ends this week.
  */
-export function carryRemainder(goal: Goal, nextWeekStart: string): CarryResult {
+export function planCarry(goal: Goal, nextWeekStart: string): CarryPlan {
   const isDay = goal.horizon === "day";
-  const startDate = nextWeekStart;
-  const endDate = isDay ? nextWeekStart : addDays(nextWeekStart, 6);
-  const parentId = isDay ? null : goal.parentId;
+  const done = Math.round(doneMinutes(goal));
+  const remaining = Math.max(0, goal.estMinutes - done);
+  const measurable = goal.current > 0 && goal.target > 0;
+  const leftTarget = measurable ? Math.max(0, goal.target - goal.current) : goal.target;
 
-  if (goal.current <= 0) return { move: { startDate, endDate, parentId } };
+  const closeThis: Partial<Goal> =
+    done > 0
+      ? { status: "carried_forward", estMinutes: done, target: measurable ? goal.current : 1, current: measurable ? goal.current : 1 }
+      : { status: "carried_forward" };
 
-  const remaining = Math.max(0, goal.target - goal.current);
-  const fraction = goal.target > 0 ? remaining / goal.target : 0;
   return {
-    closeThis: { target: goal.current, estHours: Math.max(0, goal.estHours - quarter(goal.estHours * fraction)) },
+    remainingMinutes: remaining,
+    closeThis,
     createNext: {
       title: goal.title,
+      description: goal.description,
       horizon: goal.horizon,
-      parentId,
-      startDate,
-      endDate,
-      target: remaining,
+      parentId: isDay ? null : goal.parentId,
+      startDate: nextWeekStart,
+      endDate: isDay ? nextWeekStart : addDays(nextWeekStart, 6),
+      target: leftTarget > 0 ? leftTarget : 1,
       current: 0,
       unit: goal.unit,
-      estHours: quarter(goal.estHours * fraction),
-      area: goal.area,
+      estMinutes: remaining,
+      lifeAreaId: goal.lifeAreaId,
+      imageId: goal.imageId,
+      carriedFromId: goal.id,
       clientOpId: `carry:${goal.id}:${nextWeekStart}`,
     },
   };
