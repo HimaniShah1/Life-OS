@@ -36,7 +36,8 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
+    "legacy",
     "node_modules",
-    "legacy"
+    "tests/db"
   ]
 }

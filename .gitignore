@@ -9,3 +9,5 @@ dist
 docs/design/photos
 Screenshot*.png
 *.log
+.DS_Store
+*.tsbuildinfo
