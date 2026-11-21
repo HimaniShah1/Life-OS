@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createGoal, deleteGoal, listGoals, moveGoal, updateGoal, ValidationError } from "@/lib/db/goals";
 import { weekStart } from "@/lib/domain/dates";
+import { DEFAULT_MANTRA, MANTRA_MAX } from "@/lib/domain/mantra";
 import { getSettings, setSetting } from "@/lib/db/settings";
 import { getReview, saveReview } from "@/lib/db/reviews";
 
@@ -208,5 +209,19 @@ describe("settings", () => {
     const s = await getSettings(db);
     expect(s.weeklyCapacityMinutes).toBe(720);
     await setSetting(db, "weekly_capacity_hours", "10");
+  });
+});
+
+describe("mantra", () => {
+  it("defaults, saves, trims and restores the default when saved empty", async () => {
+    await setSetting(db, "mantra", "");
+    expect((await getSettings(db)).mantra).toBe(DEFAULT_MANTRA);
+    await setSetting(db, "mantra", "  Build the life   I want.  ");
+    expect((await getSettings(db)).mantra).toBe("Build the life I want.");
+    await setSetting(db, "mantra", "   ");
+    expect((await getSettings(db)).mantra).toBe(DEFAULT_MANTRA);
+  });
+  it("rejects one that is too long", async () => {
+    await expect(setSetting(db, "mantra", "x".repeat(MANTRA_MAX + 1))).rejects.toThrow(ValidationError);
   });
 });

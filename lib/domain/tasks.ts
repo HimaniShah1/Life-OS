@@ -35,7 +35,10 @@ export function weekSummary(goals: Goal[], today: string): WeekSummary {
   const mine = flatten(buildTree(goals)).filter((n) => n.horizon === "week" && n.startDate === ws && (isOpen(n) || isDone(n)));
   const progress = mine.length ? mine.reduce((s, n) => s + n.progress, 0) / mine.length : 0;
   const p = pace({ startDate: ws, endDate: we, progress } as GoalNode, today);
-  return { count: mine.length, progress, elapsed: p.expected, delta: p.delta, status: mine.length ? p.status : "not-started" };
+  // While the week is still running, "ahead" is more useful than "completed": it says how far ahead.
+  const live = today >= ws && today <= we;
+  const status: PaceStatus = !mine.length ? "not-started" : live && p.status === "completed" ? (p.delta > 0.1 ? "ahead" : "on-track") : p.status;
+  return { count: mine.length, progress, elapsed: p.expected, delta: p.delta, status };
 }
 
 const RANK: Record<Horizon, number> = { year: 0, month: 1, week: 2, day: 3 };

@@ -4,6 +4,7 @@ import { imageUsage } from "@/lib/db/images";
 import { getSettings } from "@/lib/db/settings";
 import { KIND_INFO, LIBRARY_KINDS, kindBinding } from "@/lib/domain/library";
 import { getAreas, getImageBindings, getImages } from "@/lib/server/data";
+import MantraForm from "./MantraForm";
 import LifeAreasEditor from "./LifeAreasEditor";
 import { AddImage, BindingPicker, ImageActions } from "./ImageLibrary";
 import SettingsForm from "./SettingsForm";
@@ -22,6 +23,12 @@ export default async function SettingsPage() {
         <p className="eyebrow">Everything here changes the app, with no code change</p>
         <h1 className="text-4xl">Settings</h1>
       </header>
+
+      <section className="space-y-2">
+        <h2 className="text-2xl">Your mantra</h2>
+        <p className="text-sm text-muted">The line over the picture on Home. Leave it empty and save to go back to the default.</p>
+        <MantraForm mantra={s.mantra} />
+      </section>
 
       <section className="space-y-2">
         <h2 className="text-2xl">Time, week and rewards</h2>

@@ -14,7 +14,7 @@ export interface TaskItem {
   done: boolean;
 }
 
-export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
+export default function TaskList({ tasks, compact = false }: { tasks: TaskItem[]; compact?: boolean }) {
   const router = useRouter();
   const [done, setDone] = useState<Record<number, boolean>>(() => Object.fromEntries(tasks.map((t) => [t.id, t.done])));
   const [error, setError] = useState("");
@@ -35,14 +35,14 @@ export default function TaskList({ tasks }: { tasks: TaskItem[] }) {
     if (!res.queued) router.refresh();
   }
 
-  if (!tasks.length) return <p className="py-s2 text-sm text-muted">Nothing planned for today. Add one small step.</p>;
+  if (!tasks.length) return <p className="py-s1 text-sm text-muted">Nothing planned for today. Add one small step.</p>;
   return (
     <>
       <ul className="divide-y divide-border">
         {tasks.map((t) => {
           const isDone = done[t.id] ?? t.done;
           return (
-            <li key={t.id} className="flex items-center gap-3 py-3.5">
+            <li key={t.id} className={`flex items-center gap-3 ${compact ? "py-2.5" : "py-3.5"}`}>
               <button
                 type="button"
                 role="checkbox"

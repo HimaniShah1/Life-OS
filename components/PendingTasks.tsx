@@ -26,7 +26,7 @@ export default function PendingTasks({ date }: { date: string }) {
   return (
     <ul className="divide-y divide-border" aria-label="Saved on this device">
       {drafts.map((d) => (
-        <li key={d.id} className="flex items-center gap-3 py-3.5 text-[15px]">
+        <li key={d.id} className="flex items-center gap-3 py-2.5 text-[15px]">
           <span className="h-6 w-6 shrink-0 rounded-md border border-dashed border-muted" aria-hidden />
           <span className="min-w-0 flex-1 truncate">{d.title}</span>
           <span className="text-xs text-muted">{d.estMinutes > 0 ? `${formatMinutes(d.estMinutes)} · ` : ""}waiting to sync</span>

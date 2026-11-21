@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { setWeekStartsOn } from "@/lib/domain/dates";
+import { DEFAULT_MANTRA, MANTRA_MAX } from "@/lib/domain/mantra";
 import { ValidationError } from "./errors";
 
 export { todayIn } from "@/lib/clientDate";
@@ -17,10 +18,12 @@ export interface Settings {
   weekStartDay: number;
   /** An IANA name such as Asia/Kolkata, or empty to follow the device. */
   timezone: string;
+  /** The line over the Home hero. */
+  mantra: string;
 }
 
 export const SETTING_KEYS = [
-  "weekly_capacity_hours", "daily_capacity_hours", "gamification", "streak_enabled", "xp_enabled", "week_start_day", "timezone",
+  "weekly_capacity_hours", "daily_capacity_hours", "gamification", "streak_enabled", "xp_enabled", "week_start_day", "timezone", "mantra",
 ] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
@@ -57,6 +60,7 @@ export async function getSettings(db: D1Database): Promise<Settings> {
     xpEnabled: m.xp_enabled !== "off",
     weekStartDay,
     timezone: isTimezone(m.timezone ?? "") ? (m.timezone ?? "") : "",
+    mantra: m.mantra?.trim() ? m.mantra : DEFAULT_MANTRA,
   };
 }
 
@@ -72,6 +76,15 @@ export async function setSetting(db: D1Database, key: string, value: string): Pr
     if (value.trim() === "" || !Number.isInteger(n) || n < 0 || n > 6) throw new ValidationError("week_start_day must be 0 (Sunday) to 6 (Saturday)");
   } else if (key === "timezone") {
     if (!isTimezone(value)) throw new ValidationError("timezone must be an IANA name such as Asia/Kolkata");
+  }
+  if (key === "mantra") {
+    const text = value.trim().replace(/\s+/g, " ");
+    if (text.length > MANTRA_MAX) throw new ValidationError(`The mantra can be ${MANTRA_MAX} characters at most`);
+    if (!text) {
+      await db.prepare("DELETE FROM settings WHERE key = 'mantra'").run(); // empty means the default
+      return;
+    }
+    value = text;
   }
   await db
     .prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
