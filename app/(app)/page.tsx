@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Settings } from "lucide-react";
+import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import PaceBadge from "@/components/PaceBadge";
 import PendingTasks from "@/components/PendingTasks";
@@ -41,7 +41,8 @@ export default async function Home() {
   const hidden = new Set(allAreas.filter((a) => !a.active).map((a) => a.id)); // a hidden life area stays out of the Home glance
   const glance = glanceGoals(goals.filter((g) => g.lifeAreaId == null || !hidden.has(g.lifeAreaId)), today);
   const arrow = week.status === "ahead" ? "↑ " : week.status === "behind" ? "↓ " : "";
-  const showStreak = settings.gamification && settings.streakEnabled && xp.streak > 0;
+  const showStreak = settings.gamification && settings.streakEnabled;
+  const doneToday = xp.history.some((h) => h.day === today);
 
   return (
     <main className="md:p-s4">
@@ -57,8 +58,8 @@ export default async function Home() {
       </section>
 
       {/* Today, this week and capacity, readable together. */}
-      <div className="mx-s2 mt-s2 overflow-hidden rounded-2xl bg-surface md:mx-0 md:grid md:grid-cols-[1.7fr_1fr_1fr]">
-        <section className="p-s2">
+      <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
+        <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{open.length} to go{usage.planned > 0 && ` · ${formatDuration(usage.planned)}`}</span></h2>
             <AddToggle horizon="day" label="Add a task for today" />
@@ -71,8 +72,8 @@ export default async function Home() {
           </div>
         </section>
 
-        <div className="grid grid-cols-2 border-t border-border md:contents">
-          <section className="p-s2 md:border-l md:border-t-0 md:border-border">
+        <div className="grid grid-cols-2 gap-s2 md:contents">
+          <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
             <p className={label}>This week</p>
             {week.count === 0 ? (
               <p className="mt-2 text-sm text-muted">No goals planned for this week yet.</p>
@@ -86,7 +87,7 @@ export default async function Home() {
             )}
           </section>
 
-          <section className="border-l border-border p-s2 md:border-t-0">
+          <section className="rounded-2xl bg-surface p-s2">
             <p className={label}>Capacity</p>
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between gap-2"><dt className="text-muted">Planned</dt><dd className="tabular-nums">{formatDuration(cap.planned)}</dd></div>
@@ -94,9 +95,19 @@ export default async function Home() {
               <div className="flex justify-between gap-2"><dt className="text-muted">Of</dt><dd className="tabular-nums">{formatDuration(settings.weeklyCapacityMinutes)}</dd></div>
             </dl>
             {cap.over > 0 && <p className="mt-2 text-xs font-medium text-behind">Over by {formatDuration(cap.over)}</p>}
-            {showStreak && <p className="mt-2 text-xs text-muted"><Link href="/progress" className="underline-offset-4 hover:underline">{xp.streak} day streak</Link></p>}
           </section>
         </div>
+
+        {showStreak && (
+          <Link href="/progress" className="flex items-center gap-3 rounded-2xl bg-[#fbeee0] p-s2 md:col-start-3">
+            <Flame size={28} strokeWidth={1.5} className={xp.streak > 0 ? "shrink-0 text-[#e8590c]" : "shrink-0 text-muted"} aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="font-heading text-xl leading-tight">{xp.streak} day streak</p>
+              <p className="text-xs text-muted">{doneToday ? "Today counts. Keep it going." : xp.streak > 0 ? "Finish a task today to keep it." : "Finish a task today to start one."}</p>
+            </div>
+            <ChevronRight size={18} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
+          </Link>
+        )}
       </div>
 
       {glance.length > 0 && (
