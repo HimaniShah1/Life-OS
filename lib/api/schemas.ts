@@ -92,3 +92,23 @@ export const recurrenceCreate = z.object({
   startDate: date,
   endDate: date.nullable().optional(),
 });
+
+const planDate = date;
+export const planAccept = z.object({
+  title: z.string().trim().min(1).max(200),
+  moduleKey: z.string().min(1).max(40),
+  lifeAreaId: id.nullable(),
+  level: z.enum(["starting", "some", "experienced"]),
+  context: z.string().max(2000),
+  constraints: z.string().max(2000),
+  startDate: planDate,
+  targetDate: planDate,
+  strategy: z.array(z.object({ title: z.string().max(200), detail: z.string().max(500) })).max(20),
+  doneWhen: z.array(z.string().max(300)).max(20),
+  metrics: z.array(z.string().max(200)).max(20),
+  milestones: z.array(z.object({ title: z.string().trim().min(1).max(200), dueDate: planDate, estMinutes: minutes })).max(40),
+  systems: z.array(z.object({ title: z.string().trim().min(1).max(200), perWeek: z.number().int().min(1).max(7), minutes: minutes, enabled: z.boolean() })).max(20),
+  clientOpId: z.string().max(100).optional(),
+});
+export const systemPatch = z.object({ title: z.string().trim().min(1).max(200), perWeek: z.number().int().min(1).max(7), minutes, enabled: z.boolean() }).partial();
+export const systemCreate = z.object({ title: z.string().trim().min(1).max(200), perWeek: z.number().int().min(1).max(7), minutes });

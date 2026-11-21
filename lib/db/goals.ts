@@ -252,5 +252,7 @@ async function clampChildren(db: D1Database, parentId: number, start: string, en
 }
 
 export async function deleteGoal(db: D1Database, id: number): Promise<void> {
+  // Rules filed under this goal would keep making orphan tasks, so stop them first.
+  await db.prepare("UPDATE recurrence_rules SET active = 0 WHERE parent_id = ?").bind(id).run();
   await db.prepare("DELETE FROM goals WHERE id = ?").bind(id).run();
 }

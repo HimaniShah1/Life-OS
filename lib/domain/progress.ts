@@ -14,9 +14,13 @@ export function leafFraction(g: Shape): number {
  * A parent is the average of its children. A dropped, skipped or carried goal with nothing done
  * is left out of the average, because it is no longer part of the plan.
  */
-export function calculateProgress(g: Shape, children: { progress: number; status: Goal["status"] }[]): number {
+export function calculateProgress(g: Shape, children: { progress: number; status: Goal["status"]; recurrenceId?: number | null }[]): number {
   if (children.length === 0) return leafFraction(g);
-  const counted = children.filter((c) => !isClosedStatus(c.status) || c.progress > 0);
+  // Habit instances are not milestones. When a goal has real milestones they are measured by those,
+  // and the habit work shows up as time and consistency. A goal with only habits is measured by them.
+  const real = children.filter((c) => c.recurrenceId == null);
+  const pool = real.length > 0 ? real : children;
+  const counted = pool.filter((c) => !isClosedStatus(c.status) || c.progress > 0);
   if (counted.length === 0) return 0;
   return counted.reduce((sum, c) => sum + c.progress, 0) / counted.length;
 }
