@@ -2,12 +2,14 @@ import Link from "next/link";
 import { Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import PaceBadge from "@/components/PaceBadge";
+import PendingTasks from "@/components/PendingTasks";
 import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
+import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
 import { getXpSummary } from "@/lib/db/xp";
 import { dayUsage, weekCapacity } from "@/lib/domain/capacity";
@@ -23,6 +25,7 @@ const LINE = "You said you wanted that life. Are you acting like it today?";
 export default async function Home() {
   const today = await getToday();
   const db = getDb();
+  await generateInstances(db, today); // today's repeating tasks exist as real rows before the page reads them
   const [goals, settings, hero, xp, areas] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup()]);
   const tasks = tasksFor(goals, today);
   const next = nextTask(goals, today);
@@ -69,7 +72,7 @@ export default async function Home() {
               <StartNextTask next={next && { id: next.id, title: next.title, actualMinutes: next.actualMinutes, target: next.target }} />
               <p className="text-sm text-muted">
                 {usage.planned === 0 ? "Add one small task." : left >= 0 ? `${formatDuration(left)} left today` : `Over by ${formatDuration(-left)} today`}
-                {settings.gamification && xp.streak > 0 && <> · {xp.streak} day streak</>}
+                {settings.gamification && settings.streakEnabled && xp.streak > 0 && <> · {xp.streak} day streak</>}
               </p>
             </div>
           </section>
@@ -80,6 +83,7 @@ export default async function Home() {
               <AddToggle horizon="day" label="Add a task for today" />
             </div>
             <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} tasks={tasks.map((t) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t) }))} />
+            <PendingTasks date={today} />
           </section>
         </div>
 

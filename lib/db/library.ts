@@ -1,17 +1,19 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { LIBRARY_KINDS, topicProgress, type LibraryItem, type LibraryKind, type Note, type Topic } from "@/lib/domain/library";
+import { ITEM_STATUSES, LIBRARY_KINDS, VERIFICATION_STATUSES, topicProgress, type ItemStatus, type LibraryItem, type LibraryKind, type Note, type Topic, type VerificationStatus } from "@/lib/domain/library";
 import { NotFoundError, ValidationError } from "./errors";
 
 export { topicProgress };
 export type { LibraryItem, LibraryKind, Note, Topic };
 
 interface ItemRow {
-  id: number; topic_id: number | null; kind: LibraryKind; title: string; link: string;
-  link_status: LibraryItem["linkStatus"]; status: LibraryItem["status"]; position: number; completed_at: string | null;
+  id: number; topic_id: number | null; kind: LibraryKind; title: string; link: string; domain: string;
+  verification_status: VerificationStatus; verified_at: string | null; status: ItemStatus; position: number;
+  created_at: string; completed_at: string | null;
 }
 const toItem = (r: ItemRow): LibraryItem => ({
-  id: r.id, topicId: r.topic_id, kind: r.kind, title: r.title, link: r.link, linkStatus: r.link_status,
-  status: r.status, position: r.position, completedAt: r.completed_at,
+  id: r.id, topicId: r.topic_id, kind: r.kind, title: r.title, link: r.link, domain: r.domain,
+  verificationStatus: r.verification_status, verifiedAt: r.verified_at, status: r.status, position: r.position,
+  createdAt: r.created_at, completedAt: r.completed_at,
 });
 
 const assertKind = (k: unknown): LibraryKind => {
@@ -53,9 +55,22 @@ export async function deleteTopic(db: D1Database, id: number): Promise<void> {
   await db.prepare("DELETE FROM topics WHERE id = ?").bind(id).run();
 }
 
+/** The host of a link, without "www.". Empty when there is no link. */
+export const domainOf = (link: string): string => {
+  try {
+    return link ? new URL(link).hostname.replace(/^www\./, "").toLowerCase() : "";
+  } catch {
+    return "";
+  }
+};
+
 export async function addItem(
   db: D1Database,
-  input: { kind: LibraryKind; topicId?: number | null; title: string; url?: string; clientOpId?: string; linkStatus?: "none" | "verified" | "unverified" },
+  input: {
+    kind: LibraryKind; topicId?: number | null; title: string; url?: string; clientOpId?: string; status?: ItemStatus;
+    /** What is known about the link. A link nobody has checked stays pending, so it is never trusted by default. */
+    verificationStatus?: VerificationStatus;
+  },
 ): Promise<LibraryItem> {
   if (input.clientOpId) {
     const prior = await db.prepare("SELECT * FROM library_items WHERE client_op_id = ?").bind(input.clientOpId).first<ItemRow>();
@@ -65,17 +80,21 @@ export async function addItem(
   const title = (input.title ?? "").trim();
   if (!title) throw new ValidationError("title is required");
   const link = cleanUrl(input.url);
+  const status = input.status ?? "want_to";
+  if (!ITEM_STATUSES.includes(status)) throw new ValidationError("status is not valid");
+  const ver = input.verificationStatus ?? "pending";
+  if (!VERIFICATION_STATUSES.includes(ver)) throw new ValidationError("verification status is not valid");
   if (input.topicId != null) {
     const t = await db.prepare("SELECT 1 AS x FROM topics WHERE id = ?").bind(input.topicId).first();
     if (!t) throw new ValidationError("topic does not exist");
   }
-  const status = link ? (input.linkStatus ?? "none") : "none";
   const row = await db
     .prepare(
-      `INSERT INTO library_items (topic_id, kind, title, link, link_status, position, client_op_id)
-       VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM library_items WHERE topic_id IS ?), ?) RETURNING *`,
+      `INSERT INTO library_items (topic_id, kind, title, link, domain, verification_status, verified_at, status, completed_at, position, client_op_id)
+       VALUES (?, ?, ?, ?, ?, ?, ${ver === "verified" || ver === "manually_verified" ? "datetime('now')" : "NULL"}, ?, ${status === "completed" ? "datetime('now')" : "NULL"},
+         (SELECT COALESCE(MAX(position), 0) + 1 FROM library_items WHERE topic_id IS ?), ?) RETURNING *`,
     )
-    .bind(input.topicId ?? null, kind, title, link, status, input.topicId ?? null, input.clientOpId ?? null)
+    .bind(input.topicId ?? null, kind, title, link, domainOf(link), ver, status, input.topicId ?? null, input.clientOpId ?? null)
     .first<ItemRow>();
   return toItem(row!);
 }
@@ -85,12 +104,12 @@ export async function listItems(db: D1Database, kind: LibraryKind): Promise<Libr
   return results.map(toItem);
 }
 
-export async function setItemStatus(db: D1Database, id: number, status: "todo" | "done"): Promise<LibraryItem> {
-  if (status !== "todo" && status !== "done") throw new ValidationError("status must be todo or done");
+export async function setItemStatus(db: D1Database, id: number, status: ItemStatus): Promise<LibraryItem> {
+  if (!ITEM_STATUSES.includes(status)) throw new ValidationError("status must be want_to, in_progress, completed or dropped");
   const row = await db
     .prepare(
-      `UPDATE library_items SET status = ?1,
-         completed_at = CASE WHEN ?1 = 'done' THEN COALESCE(completed_at, datetime('now')) ELSE NULL END
+      `UPDATE library_items SET status = ?1, updated_at = datetime('now'),
+         completed_at = CASE WHEN ?1 = 'completed' THEN COALESCE(completed_at, datetime('now')) ELSE NULL END
        WHERE id = ?2 RETURNING *`,
     )
     .bind(status, id)
@@ -99,10 +118,25 @@ export async function setItemStatus(db: D1Database, id: number, status: "todo" |
   return toItem(row);
 }
 
+/** Records the outcome of checking a link, by a server fetch or by you. */
+export async function setLinkVerification(db: D1Database, id: number, v: VerificationStatus): Promise<LibraryItem> {
+  if (!VERIFICATION_STATUSES.includes(v)) throw new ValidationError("verification status is not valid");
+  const row = await db
+    .prepare(
+      `UPDATE library_items SET verification_status = ?1, updated_at = datetime('now'),
+         verified_at = CASE WHEN ?1 IN ('verified','manually_verified') THEN datetime('now') ELSE NULL END
+       WHERE id = ?2 AND link <> '' RETURNING *`,
+    )
+    .bind(v, id)
+    .first<ItemRow>();
+  if (!row) throw new NotFoundError("item with a link not found");
+  return toItem(row);
+}
+
 export async function toggleItem(db: D1Database, id: number): Promise<LibraryItem> {
-  const cur = await db.prepare("SELECT status FROM library_items WHERE id = ?").bind(id).first<{ status: "todo" | "done" }>();
+  const cur = await db.prepare("SELECT status FROM library_items WHERE id = ?").bind(id).first<{ status: ItemStatus }>();
   if (!cur) throw new NotFoundError("item not found");
-  return setItemStatus(db, id, cur.status === "done" ? "todo" : "done");
+  return setItemStatus(db, id, cur.status === "completed" ? "want_to" : "completed");
 }
 
 export async function deleteItem(db: D1Database, id: number): Promise<void> {

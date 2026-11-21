@@ -39,13 +39,18 @@ export default function ImageCropper({
   const pinch = useRef<{ d: number; zoom: number } | null>(null);
 
   useEffect(() => {
+    let stale = false; // React may run this twice in development; only the live run may report
     const u = URL.createObjectURL(file);
     setUrl(u);
+    setFail("");
     const im = new Image();
-    im.onload = () => setDims({ w: im.naturalWidth, h: im.naturalHeight });
-    im.onerror = () => setFail("This browser cannot open that photo. If it is a HEIC from an iPhone, share it as JPEG or pick another.");
+    im.onload = () => !stale && setDims({ w: im.naturalWidth, h: im.naturalHeight });
+    im.onerror = () => !stale && setFail("This browser cannot open that photo. If it is a HEIC from an iPhone, share it as JPEG or pick another.");
     im.src = u;
-    return () => URL.revokeObjectURL(u);
+    return () => {
+      stale = true;
+      URL.revokeObjectURL(u);
+    };
   }, [file]);
 
   useEffect(() => {

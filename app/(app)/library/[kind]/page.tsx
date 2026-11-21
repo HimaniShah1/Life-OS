@@ -20,6 +20,7 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
   const db = getDb();
   const [topics, items] = await Promise.all([listTopics(db, k), listItems(db, k)]);
   const loose = items.filter((i) => i.topicId == null);
+  const keyOf = (xs: typeof items) => xs.map((i) => `${i.id}:${i.status}:${i.verificationStatus}`).join();
   const bound = (await getImageBindings())[kindBinding(k)] ?? null;
 
   return (
@@ -37,6 +38,8 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
 
       {topics.map((t) => {
         const mine = items.filter((i) => i.topicId === t.id);
+        const steps = mine.filter((i) => !i.link);
+        const links = mine.filter((i) => i.link);
         const p = topicProgress(mine);
         return (
           <section key={t.id} className="space-y-s2 border-t border-border pt-s3">
@@ -46,7 +49,14 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
             </div>
             <ProgressBar value={p.total ? p.done / p.total : 0} />
             {k === "learn" && mine.length === 0 && <RoadmapButton topicId={t.id} done={!!t.roadmapAt} />}
-            <Checklist key={mine.map((i) => `${i.id}:${i.status}`).join()} items={mine} kind={k} topicId={t.id} />
+            <div className="space-y-1">
+              <h3 className="eyebrow">Checklist</h3>
+              <Checklist key={keyOf(steps)} items={steps} kind={k} topicId={t.id} />
+            </div>
+            <div className="space-y-1">
+              <h3 className="eyebrow">Resources</h3>
+              <Checklist key={keyOf(links)} items={links} kind={k} topicId={t.id} mode="resources" />
+            </div>
             <NoteSection owner={{ type: "topic", id: t.id }} label="My notes" />
             <DeleteTopic id={t.id} title={t.title} />
           </section>
@@ -55,7 +65,7 @@ export default async function LibraryKindPage({ params }: { params: Promise<{ ki
 
       <section className="space-y-s2 border-t border-border pt-s3">
         <p className="eyebrow">{topics.length ? "Not in a topic yet" : "Items"}</p>
-        <Checklist key={loose.map((i) => `${i.id}:${i.status}`).join()} items={loose} kind={k} topicId={null} />
+        <Checklist key={keyOf(loose)} items={loose} kind={k} topicId={null} />
       </section>
     </main>
   );

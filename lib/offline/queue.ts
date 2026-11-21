@@ -168,6 +168,8 @@ export function createQueue(store: QueueStore) {
     enqueue,
     replay,
     state,
+    /** The writes still waiting, oldest first. Screens use this to show work that has not reached the server yet. */
+    pending: () => store.all(),
     subscribe(fn: (s: QueueState) => void) {
       listeners.add(fn);
       void state().then(fn);

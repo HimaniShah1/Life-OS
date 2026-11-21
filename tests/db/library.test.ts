@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addItem, createTopic, getTopic, saveNote, setItemStatus, toggleItem, topicProgress, deleteTopic } from "@/lib/db/library";
+import { addItem, createTopic, getTopic, saveNote, setItemStatus, toggleItem, topicProgress, deleteTopic, setLinkVerification } from "@/lib/db/library";
 import { createGoal } from "@/lib/db/goals";
 import { ValidationError } from "@/lib/db/errors";
 
@@ -15,7 +15,7 @@ beforeEach(async () => {
 
 describe("library", () => {
   it("topicProgress counts done over total", () => {
-    expect(topicProgress([{ status: "done" }, { status: "todo" }, { status: "done" }])).toEqual({ done: 2, total: 3 });
+    expect(topicProgress([{ status: "completed" }, { status: "want_to" }, { status: "completed" }])).toEqual({ done: 2, total: 3 });
     expect(topicProgress([])).toEqual({ done: 0, total: 0 });
   });
 
@@ -23,17 +23,17 @@ describe("library", () => {
     const t = await createTopic(db, "System design");
     const i = await addItem(db, { kind: "learn", topicId: t.id, title: "Read chapter 1" });
     const on = await toggleItem(db, i.id);
-    expect(on.status).toBe("done");
+    expect(on.status).toBe("completed");
     expect(on.completedAt).not.toBeNull();
     const off = await toggleItem(db, i.id);
-    expect(off.status).toBe("todo");
+    expect(off.status).toBe("want_to");
     expect(off.completedAt).toBeNull();
   });
 
   it("setting done twice is the same as once (safe to replay)", async () => {
     const i = await addItem(db, { kind: "watch", title: "A talk" });
-    const a = await setItemStatus(db, i.id, "done");
-    const b = await setItemStatus(db, i.id, "done");
+    const a = await setItemStatus(db, i.id, "completed");
+    const b = await setItemStatus(db, i.id, "completed");
     expect(b.completedAt).toBe(a.completedAt);
   });
 
@@ -80,5 +80,41 @@ describe("library", () => {
     const a = await addItem(db, { kind: "do", title: "Trek", clientOpId: "abc" });
     const b = await addItem(db, { kind: "do", title: "Trek", clientOpId: "abc" });
     expect(b.id).toBe(a.id);
+  });
+});
+
+describe("library statuses and links", () => {
+  it("has four states, and a dropped item stops counting toward the topic", async () => {
+    const t = await createTopic(db, "Personal finance");
+    const a = await addItem(db, { kind: "learn", topicId: t.id, title: "Emergency fund" });
+    const b = await addItem(db, { kind: "learn", topicId: t.id, title: "Index funds" });
+    await addItem(db, { kind: "learn", topicId: t.id, title: "Tax basics" });
+    await setItemStatus(db, a.id, "completed");
+    await setItemStatus(db, b.id, "dropped");
+    const got = await getTopic(db, t.id);
+    expect(got.progress).toEqual({ done: 1, total: 2 });
+    expect((await setItemStatus(db, b.id, "in_progress")).status).toBe("in_progress");
+    await expect(setItemStatus(db, a.id, "nope" as never)).rejects.toThrow(ValidationError);
+  });
+
+  it("a new link is unchecked until a server fetch or you verify it, and records its domain", async () => {
+    const i = await addItem(db, { kind: "read", title: "Book", url: "https://www.example.com/a/b" });
+    expect(i).toMatchObject({ domain: "example.com", verificationStatus: "pending", verifiedAt: null });
+    const v = await setLinkVerification(db, i.id, "manually_verified");
+    expect(v.verificationStatus).toBe("manually_verified");
+    expect(v.verifiedAt).not.toBeNull();
+    const failed = await setLinkVerification(db, i.id, "failed");
+    expect(failed.verifiedAt).toBeNull();
+  });
+
+  it("an item with no link has no verification to set", async () => {
+    const i = await addItem(db, { kind: "do", title: "Hike" });
+    await expect(setLinkVerification(db, i.id, "verified")).rejects.toThrow(/not found/);
+  });
+
+  it("a verified link from the roadmap check keeps its verified time", async () => {
+    const i = await addItem(db, { kind: "learn", title: "Video", url: "https://example.com/v", verificationStatus: "verified" });
+    expect(i.verificationStatus).toBe("verified");
+    expect(i.verifiedAt).not.toBeNull();
   });
 });

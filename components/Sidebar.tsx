@@ -10,6 +10,7 @@ export default function Sidebar() {
         <NavLink variant="side" href="/library" icon="library" label="Library" />
         <NavLink variant="side" href="/review" icon="review" label="Review" />
         <NavLink variant="side" href="/progress" icon="progress" label="Progress" />
+        <NavLink variant="side" href="/history" icon="history" label="History" />
         <div className="mt-auto">
           <NavLink variant="side" href="/settings" icon="settings" label="Settings" />
         </div>

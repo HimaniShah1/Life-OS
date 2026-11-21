@@ -30,7 +30,7 @@ export const POST = (req: Request) =>
             topicId,
             title: `${KIND_LABEL[s.kind]}: ${s.title}`,
             url: s.url,
-            linkStatus: s.linkStatus,
+            verificationStatus: s.linkStatus === "verified" ? "verified" : "pending",
           });
         }
         return { added: steps.length };

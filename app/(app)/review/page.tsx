@@ -5,6 +5,7 @@ import ReviewNotes from "@/components/ReviewNotes";
 import { getDb } from "@/lib/db";
 import { listGoals } from "@/lib/db/goals";
 import { getReview } from "@/lib/db/reviews";
+import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
 import { doneMinutes, overPlannedWarning, weekCapacity, weekLeaves } from "@/lib/domain/capacity";
 import { addDays, isDateString, isoWeek, label, weekEnd, weekStart } from "@/lib/domain/dates";
@@ -20,6 +21,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const settings = await getSettings(db); // sets the week start before any date maths below
   const ws = weekStart(isDateString(week) ? week : today);
   const nextWs = addDays(ws, 7);
+  await generateInstances(db, today, addDays(nextWs, 6)); // next week must already hold its repeating tasks to be planned honestly
   const [goals, saved] = await Promise.all([listGoals(db), getReview(db, ws)]);
 
   const cap = weekCapacity(goals, ws, settings.weeklyCapacityMinutes);

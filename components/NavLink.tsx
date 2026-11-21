@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, BookOpen, ClipboardList, House, Settings, Target } from "lucide-react";
+import { BarChart3, BookOpen, ClipboardList, History, House, Settings, Target } from "lucide-react";
 
-const ICONS = { home: House, goals: Target, library: BookOpen, progress: BarChart3, review: ClipboardList, settings: Settings };
+const ICONS = { home: House, goals: Target, library: BookOpen, progress: BarChart3, review: ClipboardList, settings: Settings, history: History };
 export type NavIcon = keyof typeof ICONS;
 
 export default function NavLink({ href, icon, label, variant }: { href: string; icon: NavIcon; label: string; variant: "bar" | "side" }) {

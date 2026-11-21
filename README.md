@@ -41,15 +41,24 @@ When those pass, delete the `legacy/` folder (the old Vite app) and commit.
 
 ## How it works
 
-- **Access is the only login.** There is no login code in the app. Access sits in front of the whole hostname, including the photo route.
-- **Photos** live in a private R2 bucket and are served only by `/api/images/[id]`. Settings lists every image, with where it is used. Adding or replacing one opens a cropper: pan, zoom, pick the shape, preview, save. The browser saves the cropped result as WebP at 2000 px at most.
-- **"Today" comes from your device.** The browser stores its local date in a `today` cookie, so a server running in UTC never shows tomorrow's tasks at 11 pm.
-- **Offline writes** go into an IndexedDB queue and replay in order. Each write carries an id the server uses to apply it once. If Access has expired the session, the write stays queued and the app shows "Sign in again to sync". Photo uploads and roadmaps need a connection.
-- **Pace** is progress minus share of the period elapsed. Within 10 points is on track.
-- **XP** is 10 plus 10 per estimated hour, only for finished day and week goals. Unticking removes it. The XP numbers and the Progress layout are proposals for you to approve or change in `lib/domain/gamify.ts`.
-- **Roadmap** calls Claude (`claude-opus-5-5`) from the Worker, once per topic. Links are checked from the server: a 404 is dropped, a link that cannot be checked is kept and marked unverified.
+- **Access is the only login.** There is no login code in the app. Access sits in front of the whole hostname, including the image route.
+- **Your goals, life areas and pictures are rows in D1, not code.** Add, rename, reorder or hide life areas in Settings. Pictures, the Home hero and the Library tiles are set there too.
+- **Goals.** Year, month, week and day, any level optional. Fields: title, description, life area, status, start date, due date (`end_date`), type (`horizon`), estimated minutes, image, sort order. Parent progress is never stored: it is the average of its children (`lib/domain/progress.ts`).
+- **Task states:** planned, in progress, completed, skipped, dropped, carried forward. Dropping and carrying keep the task and its history. A dropped task with nothing done leaves the plan; what was already done still counts as time worked.
+- **Weekly review.** Planned, completed, remaining and capacity minutes. Carry creates next week's task with only the time still owed (planned 90, done 30 carries 60) and closes the old one as carried forward. Drop keeps it as history.
+- **Capacity** is in minutes against the weekly capacity in Settings, with over-capacity shown on Home and in the review.
+- **Recurring tasks** (daily, chosen weekdays, weekly, monthly) make real day tasks for the next 14 days each time Home or the review opens. One task per rule per date is enforced by an index, so two devices never duplicate.
+- **History** (`/history`) is an append-only event log: completed, reopened, carried, dropped, skipped. Nothing is derived or invented.
+- **XP** rules live in `XP_RULES` in `lib/domain/gamify.ts`. XP, level and streak each have a Settings switch, and switching them off hides them without deleting any history.
+- **Images** are served only by `/api/images/[id]`. Adding or replacing one opens a cropper: pan, zoom, pick the shape, preview, save. Replacing keeps the id, so every goal, area and tile that uses it follows. The cropped result is saved as WebP, 2000 px at most.
+- **Library** items have four states (want to, in progress, completed, dropped), an optional link with a domain and a verification state (pending, verified, failed, manually verified), and notes. A topic shows its checklist, its resources and your notes. Links the AI roadmap suggests are checked from the server and stay "not checked yet" if they could not be.
+- **Offline.** Every write goes through one queue (`lib/mutate.ts`, `lib/offline/queue.ts`, `syncPendingChanges` in `lib/sync`). Ticks update at once. A task added offline shows on Home as "waiting to sync". Writes replay in order, and the server applies each once (creates carry an operation id, status changes set a state). If Access has expired, the write stays queued and the app shows "Sign in again to sync". Image uploads and roadmaps need a connection.
+- **"Today"** comes from the timezone setting if set, else from your device through a `today` cookie.
+- **API.** Next.js route handlers on the same Worker, with zod schemas in `lib/api/schemas.ts`. Database access is only in `lib/db/`. There is no Hono in this app.
+- **Roadmap** calls Claude (`claude-opus-5-5`) from the Worker, once per topic.
 
 ## Layout
 
-`app/` screens and API routes, `components/` UI, `lib/domain/` pure maths (tested), `lib/db/` D1 access,
-`lib/offline/` write queue, `lib/photos/` upload and resize, `lib/roadmap/` AI roadmap, `migrations/` SQL, `scripts/` seed and icons.
+`app/` screens and API routes, `components/` UI, `lib/domain/` pure maths (tested), `lib/db/` D1 access and task operations,
+`lib/api/` request schemas, `lib/sync` and `lib/offline/` write queue, `lib/photos/` upload and crop maths, `lib/roadmap/` AI roadmap,
+`migrations/` SQL, `scripts/` seed and icons.
