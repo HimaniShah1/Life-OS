@@ -1,24 +1,33 @@
 "use client";
-import { CalendarCheck, CheckSquare, History, Target } from "lucide-react";
-import Link from "next/link";
+import { CalendarCheck, CheckSquare, FileText, LineChart, Target, Zap } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { LifeArea } from "@/lib/domain/types";
+import LogProgress, { type Loggable } from "./LogProgress";
 import NewGoal from "./NewGoal";
+import QuickNote from "./QuickNote";
 
-const item = "flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-text transition-colors hover:border-text";
+const tile = "flex flex-col items-center justify-center gap-2 rounded-xl border border-border bg-bg/60 px-2 py-s2 text-sm text-text transition-colors hover:border-text";
+type Open = null | "year" | "day" | "log" | "note";
 
-/** Secondary on purpose: small, quiet, one line. Today is the main thing on the page. */
-export default function QuickActions({ areas }: { areas: LifeArea[] }) {
-  const [open, setOpen] = useState<null | "year" | "day">(null);
+export default function QuickActions({ areas, tasks, goals }: { areas: LifeArea[]; tasks: Loggable[]; goals: { id: number; title: string }[] }) {
+  const router = useRouter();
+  const [open, setOpen] = useState<Open>(null);
+  const close = () => setOpen(null);
+  const icon = { size: 22, strokeWidth: 1.5 } as const;
   return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => setOpen("year")} className={item}><Target size={16} strokeWidth={1.5} /> New goal</button>
-        <button type="button" onClick={() => setOpen("day")} className={item}><CheckSquare size={16} strokeWidth={1.5} /> Add task</button>
-        <Link href="/review" className={item}><CalendarCheck size={16} strokeWidth={1.5} /> Weekly review</Link>
-        <Link href="/history" className={item}><History size={16} strokeWidth={1.5} /> History</Link>
+    <section aria-labelledby="quick-actions" className="mx-s2 mt-s3 rounded-2xl bg-surface p-s2 md:mx-0">
+      <h2 id="quick-actions" className="flex items-center gap-2 text-xl"><Zap size={18} strokeWidth={1.5} /> Quick actions</h2>
+      <div className="mt-s2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
+        <button type="button" onClick={() => setOpen("year")} className={tile}><Target {...icon} /> New goal</button>
+        <button type="button" onClick={() => setOpen("day")} className={tile}><CheckSquare {...icon} /> Add task</button>
+        <button type="button" onClick={() => setOpen("log")} className={tile}><LineChart {...icon} /> Log progress</button>
+        <button type="button" onClick={() => router.push("/review")} className={tile}><CalendarCheck {...icon} /> Weekly review</button>
+        <button type="button" onClick={() => setOpen("note")} className={tile}><FileText {...icon} /> Notes</button>
       </div>
-      <NewGoal open={open !== null} onClose={() => setOpen(null)} horizon={open ?? "year"} areas={areas} />
-    </>
+      <NewGoal open={open === "year" || open === "day"} onClose={close} horizon={open === "day" ? "day" : "year"} areas={areas} />
+      {open === "log" && <LogProgress tasks={tasks} onClose={close} />}
+      {open === "note" && <QuickNote goals={goals} onClose={close} />}
+    </section>
   );
 }

@@ -120,9 +120,11 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="px-s2 py-s3 md:px-0">
-        <QuickActions areas={allAreas.filter((a) => a.active)} />
-      </section>
+      <QuickActions
+        areas={allAreas.filter((a) => a.active)}
+        tasks={open.map((t) => ({ id: t.id, title: t.title, actualMinutes: t.actualMinutes }))}
+        goals={goals.filter((g) => g.status !== "dropped" && g.status !== "completed").map((g) => ({ id: g.id, title: g.title }))}
+      />
     </main>
   );
 }

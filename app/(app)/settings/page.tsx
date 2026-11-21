@@ -35,7 +35,7 @@ export default async function SettingsPage() {
         <SettingsForm weekly={s.weeklyCapacityHours} daily={s.dailyCapacityHours} gamification={s.gamification} streak={s.streakEnabled} xp={s.xpEnabled} weekStartDay={s.weekStartDay} timezone={s.timezone} />
       </section>
 
-      <section className="space-y-2">
+      <section id="life-areas" className="space-y-2">
         <h2 className="text-2xl">Life areas</h2>
         <p className="text-sm text-muted">The parts of your life your goals belong to. Tap a picture to replace it.</p>
         <LifeAreasEditor areas={areas} thumbs={thumbs} />
