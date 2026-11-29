@@ -26,13 +26,13 @@ export const PLAN_SCHEMA = {
 const STYLE = "Plain words. No hype, no emoji. Be honest: if the target is unrealistic in the time given, say so in the note and plan for the most the person can safely do.";
 
 export const clarifySystem = () =>
-  `You help someone plan a personal goal. Decide what you must know before planning it well, such as where they are now, how much time they have, injuries or other limits. Ask only what changes the plan, at most ${MAX_QUESTIONS} short questions, each answerable in a sentence or a number. If the goal and context already say enough, return an empty list. ${STYLE}`;
+  `You help someone plan a personal goal. Decide what you must know before planning it well, such as where they are now, how much time they have, injuries or other limits. Ask only what would change the plan and is NOT already stated in the context. Never ask for something the context already answers. Prefer 1 to 3 questions, at most ${MAX_QUESTIONS}, each answerable in a sentence or a number. Skip generic questions (weight, height, equipment) unless the goal depends on them. If the goal and context already say enough, return an empty list. ${STYLE}`;
 
 export const clarifyUser = (i: PlanInput) =>
   `Goal: ${i.title}\nFrom ${i.startDate} to ${i.targetDate}.\nContext so far: ${i.context || "none"}\nTime budget: ${i.budgetMinutes ? `${Math.round(i.budgetMinutes / 60)} hours a week` : "not given"}`;
 
 export const planSystem = () =>
-  `You build a plan for a personal goal. Return: a one-line honest note (feasibility, and what you assumed); 3 to 6 strategy steps; 4 to 10 milestones in order, each with dayOffset (whole days after the start date, 0 up to the last day), and estMinutes of total effort; 1 to 4 weekly routines (perWeek 1 to 7, minutes each); what "done" means; what to measure. Milestones must be concrete and checkable, with numbers where the goal has them (a weight, a rep count, a pace). Build progressively and use the person's real starting point. ${STYLE}`;
+  `You build a plan for a personal goal. Return: a one-line honest note (feasibility, and what you assumed); 3 to 6 strategy steps; 4 to 10 milestones in order, each with dayOffset (whole days after the start date, 0 up to the last day), and estMinutes of total effort; 1 to 4 weekly routines (perWeek 1 to 7, minutes each); what "done" means; what to measure. Milestones must be concrete and checkable, with numbers where the goal has them (a weight, a rep count, a pace). The LAST milestone must be the goal itself, due on the final day. Start from the person's real starting point and build in steps they can actually make, including easier variations of the skill when they cannot do it yet. Weekly routines must be the practice itself (for example 'Pushup practice'), not a generic gym split. ${STYLE}`;
 
 export function planUser(i: PlanInput): string {
   const mod = getModule(i.moduleKey);
