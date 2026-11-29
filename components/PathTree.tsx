@@ -33,9 +33,9 @@ function Here({ node }: { node: GoalNode }) {
         <span className="eyebrow text-text">{node.horizon} · you are here</span>
         <p className="font-heading text-lg leading-snug">{node.title}</p>
       </div>
-      {node.children.length > 0 && (
+      {shown(node).length > 0 && (
         <ul>
-          {node.children.map((c) => <Below key={c.id} node={c} />)}
+          {shown(node).map((c) => <Below key={c.id} node={c} />)}
         </ul>
       )}
     </li>
@@ -59,10 +59,16 @@ function Below({ node }: { node: GoalNode }) {
             <span className="flex items-baseline gap-3"><span className="min-w-0 flex-1 truncate text-[15px] font-medium">{node.title}</span><span className="text-xs tabular-nums text-muted">{Math.round(node.progress * 100)}%</span></span>
           </Link>
           <ul>
-            {node.children.map((c) => <Below key={c.id} node={c} />)}
+            {shown(node).map((c) => <Below key={c.id} node={c} />)}
           </ul>
         </>
       )}
     </li>
   );
+}
+
+/** Habit instances live in Today. The path shows milestones, unless a goal has only habits. */
+function shown(n: GoalNode): GoalNode[] {
+  const real = n.children.filter((c) => c.recurrenceId == null);
+  return real.length > 0 ? real : n.children;
 }

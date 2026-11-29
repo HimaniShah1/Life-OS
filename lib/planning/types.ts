@@ -19,6 +19,8 @@ export interface PlanSystem { id: string; title: string; perWeek: number; minute
 
 /** What a module proposes. A recommendation: every part can be renamed, moved, removed or added to. */
 export interface GeneratedPlan {
+  /** The planner's honest remark: what it assumed, and whether the target is realistic. */
+  note?: string;
   moduleKey: string;
   strategy: StrategyStep[];
   milestones: PlanMilestone[];

@@ -112,3 +112,15 @@ export const planAccept = z.object({
 });
 export const systemPatch = z.object({ title: z.string().trim().min(1).max(200), perWeek: z.number().int().min(1).max(7), minutes, enabled: z.boolean() }).partial();
 export const systemCreate = z.object({ title: z.string().trim().min(1).max(200), perWeek: z.number().int().min(1).max(7), minutes });
+
+/** What the planner needs to clarify or suggest. Same shape as PlanInput. */
+export const planInputSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  moduleKey: z.string().min(1).max(40),
+  startDate: planDate,
+  targetDate: planDate,
+  level: z.enum(["starting", "some", "experienced"]),
+  context: z.string().max(2000),
+  constraints: z.string().max(2000),
+  budgetMinutes: z.number().int().min(0).max(24 * 60 * 7).nullable(),
+});

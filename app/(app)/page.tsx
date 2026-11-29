@@ -6,6 +6,7 @@ import PendingTasks from "@/components/PendingTasks";
 import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import QuickActions from "@/components/QuickActions";
+import NowAction from "@/components/NowAction";
 import QuoteCard from "@/components/QuoteCard";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
@@ -14,7 +15,8 @@ import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
 import { getXpSummary } from "@/lib/db/xp";
-import { dayUsage, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
+import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
+import { recommendNow } from "@/lib/planning/now";
 import { weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
@@ -31,7 +33,9 @@ export default async function Home() {
   await generateInstances(db, today); // today's repeating tasks exist as real rows before the page reads them
   const [goals, settings, hero, xp, areas, allAreas] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas()]);
   const tasks = tasksFor(goals, today);
-  const next = nextTask(goals, today);
+  const doneToday = tasks.reduce((sum, t) => sum + doneMinutes(t), 0);
+  const pick = recommendNow(goals, today, { freeMinutes: settings.dailyCapacityMinutes - doneToday });
+  const next = pick?.task ?? nextTask(goals, today);
   const open = tasks.filter((t) => !isDone(t));
   const usage = dayUsage(goals, today, settings.dailyCapacityMinutes);
   const remaining = open.reduce((s, t) => s + remainingMinutes(t), 0);
@@ -42,7 +46,7 @@ export default async function Home() {
   const glance = glanceGoals(goals.filter((g) => g.lifeAreaId == null || !hidden.has(g.lifeAreaId)), today);
   const arrow = week.status === "ahead" ? "↑ " : week.status === "behind" ? "↓ " : "";
   const showStreak = settings.gamification && settings.streakEnabled;
-  const doneToday = xp.history.some((h) => h.day === today);
+  const streakToday = xp.history.some((h) => h.day === today);
 
   return (
     <main className="md:p-s4">
@@ -70,6 +74,7 @@ export default async function Home() {
             <StartNextTask className="w-full sm:w-auto" label={next ? `Start focus · ${next.title}` : "Start focus"} next={next && { id: next.id, title: next.title, actualMinutes: next.actualMinutes, target: next.target }} />
             {overToday > 0 && <p className="text-xs font-medium text-behind">Over today's capacity by {formatDuration(overToday)}</p>}
           </div>
+          {pick && <NowAction headline={pick.headline} reasons={pick.reasons} />}
         </section>
 
         <div className="grid grid-cols-2 gap-s2 md:contents">
@@ -103,7 +108,7 @@ export default async function Home() {
             <Flame size={28} strokeWidth={1.5} className={xp.streak > 0 ? "shrink-0 text-[#e8590c]" : "shrink-0 text-muted"} aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="font-heading text-xl leading-tight">{xp.streak} day streak</p>
-              <p className="text-xs text-muted">{doneToday ? "Today counts. Keep it going." : xp.streak > 0 ? "Finish a task today to keep it." : "Finish a task today to start one."}</p>
+              <p className="text-xs text-muted">{streakToday ? "Today counts. Keep it going." : xp.streak > 0 ? "Finish a task today to keep it." : "Finish a task today to start one."}</p>
             </div>
             <ChevronRight size={18} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
           </Link>

@@ -6,6 +6,9 @@ import { getClientToday } from "@/lib/clientDate";
 import { defaultDates } from "@/lib/domain/quickadd";
 import type { Horizon, LifeArea } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
+import { MODULES, moduleForArea } from "@/lib/modules";
+import type { Level } from "@/lib/planning/types";
+import PlanEditor, { type PlanSeed } from "./PlanEditor";
 
 const HORIZONS: Horizon[] = ["year", "month", "week", "day"];
 const DAYS = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 7]] as const;
@@ -32,10 +35,57 @@ function Sheet({ onClose, startHorizon, areas }: { onClose: () => void; startHor
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const busy = useRef(false);
+  const [moduleKey, setModuleKey] = useState<string | null>(null); // null follows the life area
+  const [level, setLevel] = useState<Level>("some");
+  const [context, setContext] = useState("");
+  const [budget, setBudget] = useState("");
+  const [seed, setSeed] = useState<PlanSeed | null>(null);
+  const [questions, setQuestions] = useState<string[] | null>(null);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
 
   const dates = defaultDates(horizon, getClientToday());
   const startDate = start ?? dates.startDate;
   const endDate = horizon === "day" ? startDate : due ?? dates.endDate;
+
+  const areaName = areas.find((a) => String(a.id) === areaId)?.name;
+  const chosenModule = moduleKey ?? moduleForArea(areaName).key;
+  const canPlan = (horizon === "year" || horizon === "month") && repeat === "none";
+
+  function baseSeed(extraContext = ""): PlanSeed | null {
+    const t = title.trim();
+    if (!t) return null;
+    // A plan starts today unless a start date was picked: there is no point scheduling work in the past.
+    const planStart = start ?? getClientToday();
+    if (endDate < planStart) { setError("The target date is before the start. Pick a later date."); return null; }
+    setError("");
+    const ctx = [context.trim(), extraContext].filter(Boolean).join("\n").slice(0, 2000);
+    return { title: t, moduleKey: chosenModule, lifeAreaId: areaId ? Number(areaId) : null, startDate: planStart, targetDate: endDate, level, context: ctx, constraints: "", budgetMinutes: budget ? Math.round(Number(budget) * 60) : null };
+  }
+
+  /** Ask the planner what it needs to know first. Offline, slow or failed: skip straight to the plan. */
+  async function planIt() {
+    const s = baseSeed();
+    if (!s || asking) return;
+    if (!navigator.onLine) return setSeed(s);
+    setAsking(true);
+    try {
+      const { lifeAreaId: _a, ...input } = s;
+      const res = await fetch("/api/plans/clarify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), redirect: "manual" });
+      const qs = res.ok ? ((await res.json()) as { questions: string[] }).questions : [];
+      if (qs.length) { setQuestions(qs); setAnswers(qs.map(() => "")); } else setSeed(s);
+    } catch {
+      setSeed(s);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  function answered() {
+    const lines = (questions ?? []).map((q, i) => (answers[i]?.trim() ? `${q} ${answers[i].trim()}` : "")).filter(Boolean);
+    const s = baseSeed(lines.join("\n"));
+    if (s) setSeed(s);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,6 +116,34 @@ function Sheet({ onClose, startHorizon, areas }: { onClose: () => void; startHor
       if (made) return router.push(`/goals/${made.id}`);
     } catch { /* fall through to a refresh */ }
     router.refresh();
+  }
+
+  if (seed) return <PlanEditor seed={seed} onBack={() => setSeed(null)} onClose={onClose} />;
+
+  if (questions) {
+    return (
+      <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
+        <form role="dialog" aria-label="A few questions" onSubmit={(e) => { e.preventDefault(); answered(); }} onClick={(e) => e.stopPropagation()} className="max-h-dvh w-full max-w-md space-y-s3 overflow-y-auto rounded-t-2xl bg-bg p-s3 pb-s4 md:rounded-2xl">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="eyebrow">Before I plan</p>
+              <h2 className="mt-1 text-2xl">A few questions</h2>
+              <p className="mt-1 text-sm text-muted">Short answers are fine. Skip any you do not know.</p>
+            </div>
+            <button type="button" aria-label="Close" onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
+          </div>
+          {questions.map((q, i) => (
+            <label key={q} className="block text-sm font-medium">{q}
+              <input value={answers[i] ?? ""} onChange={(e) => setAnswers((a) => a.map((x, j) => (j === i ? e.target.value : x)))} maxLength={300} className={input} />
+            </label>
+          ))}
+          <div className="flex items-center gap-s2">
+            <button className="rounded-full bg-text px-6 py-3 text-sm font-medium text-surface">Build my plan</button>
+            <button type="button" onClick={() => setQuestions(null)} className="text-sm text-muted underline underline-offset-4">Back</button>
+          </div>
+        </form>
+      </div>
+    );
   }
 
   return (
@@ -109,9 +187,31 @@ function Sheet({ onClose, startHorizon, areas }: { onClose: () => void; startHor
           </label>
         </div>
 
-        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="text-sm text-muted underline underline-offset-4">{more ? "Fewer options" : "Time and repeat"}</button>
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="text-sm text-muted underline underline-offset-4">{more ? "Fewer options" : canPlan ? "Plan options, time and repeat" : "Time and repeat"}</button>
         {more && (
           <div className="space-y-s2">
+            {canPlan && (
+              <>
+                <label className="block text-sm font-medium">Plan type
+                  <select value={chosenModule} onChange={(e) => setModuleKey(e.target.value)} className={input}>
+                    {MODULES.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium">Where are you now?
+                  <select value={level} onChange={(e) => setLevel(e.target.value as Level)} className={input}>
+                    <option value="starting">Just starting</option>
+                    <option value="some">Some experience</option>
+                    <option value="experienced">Experienced</option>
+                  </select>
+                </label>
+                <label className="block text-sm font-medium">Context, if any
+                  <textarea value={context} onChange={(e) => setContext(e.target.value)} rows={2} maxLength={2000} placeholder="What you have done so far, or what is in the way" className={input} />
+                </label>
+                <label className="block text-sm font-medium">Hours a week you can give this
+                  <input type="number" inputMode="decimal" min="0" step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" className={input} />
+                </label>
+              </>
+            )}
             <label className="block text-sm font-medium">Estimated minutes
               <input type="number" inputMode="numeric" min="0" step="5" value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="45" className={input} />
             </label>
@@ -140,7 +240,14 @@ function Sheet({ onClose, startHorizon, areas }: { onClose: () => void; startHor
         )}
 
         {error && <p role="alert" className="text-sm text-behind">{error}</p>}
-        <button disabled={!title.trim() || (repeat === "weekdays" && days.length === 0)} className="w-full rounded-full bg-text py-3 text-sm font-medium text-surface disabled:opacity-40">Create goal</button>
+        {canPlan ? (
+          <div className="space-y-2">
+            <button type="button" onClick={planIt} disabled={!title.trim() || asking} className="w-full rounded-full bg-text py-3 text-sm font-medium text-surface disabled:opacity-40">{asking ? "Thinking" : "Suggest a plan"}</button>
+            <button disabled={!title.trim()} className="w-full py-2 text-sm text-muted underline underline-offset-4 disabled:opacity-40">Create goal without a plan</button>
+          </div>
+        ) : (
+          <button disabled={!title.trim() || (repeat === "weekdays" && days.length === 0)} className="w-full rounded-full bg-text py-3 text-sm font-medium text-surface disabled:opacity-40">Create goal</button>
+        )}
       </form>
     </div>
   );

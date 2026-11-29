@@ -6,6 +6,9 @@ import PathTree from "@/components/PathTree";
 import ProgressBar from "@/components/ProgressBar";
 import Photo from "@/components/Photo";
 import GoalActions from "@/components/GoalActions";
+import GoalPlan from "@/components/GoalPlan";
+import { getPlan } from "@/lib/db/plans";
+import { getModule } from "@/lib/modules";
 import ProgressControl from "@/components/ProgressControl";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
@@ -42,7 +45,10 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
   const p = pace(node, today);
   const next = nextAction(node);
   const measurable = node.children.length === 0 && (node.target > 1 || node.unit !== "");
-  const doneCount = node.children.filter((c) => c.progress >= 1).length;
+  const real = node.children.filter((c) => c.recurrenceId == null);
+  const steps = real.length > 0 ? real : node.children;
+  const doneCount = steps.filter((c) => c.progress >= 1).length;
+  const plan = await getPlan(getDb(), node.id);
   const year = node.endDate.slice(0, 4);
 
   const chain = ancestors(goals, node.id).map((g) => find(buildTree(goals), g.id)).filter((n): n is GoalNode => !!n);
@@ -95,13 +101,15 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
         <div className="space-y-2">
           <div>
             <p className="eyebrow">The path</p>
-            <h2 className="text-xl">From the goal to today {node.children.length > 0 && <span className="font-sans text-sm text-muted">{doneCount} of {node.children.length} steps done</span>}</h2>
+            <h2 className="text-xl">From the goal to today {steps.length > 0 && <span className="font-sans text-sm text-muted">{doneCount} of {steps.length} steps done</span>}</h2>
           </div>
           <AddToggle horizon={childHorizon(node.horizon)} parentId={node.id} lifeAreaId={node.lifeAreaId} label="Add a milestone" text="Add milestone" />
         </div>
         <PathTree chain={chain} current={node} />
         {node.children.length === 0 && <p className="text-sm text-muted">No milestones yet. Break this into one small step.</p>}
       </section>
+
+      {plan && <GoalPlan goalId={node.id} moduleName={getModule(plan.moduleKey).name} strategy={plan.strategy} doneWhen={plan.doneWhen} metrics={plan.metrics} systems={plan.systems} />}
 
       <NoteSection owner={{ type: "goal", id: node.id }} />
       <GoalActions id={node.id} status={node.status} leaf={node.children.length === 0} />
