@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
+import Welcome from "@/components/Welcome";
 import PaceBadge from "@/components/PaceBadge";
 import PendingTasks from "@/components/PendingTasks";
 import Photo from "@/components/Photo";
@@ -46,6 +47,7 @@ export default async function Home() {
   const glance = glanceGoals(goals.filter((g) => g.lifeAreaId == null || !hidden.has(g.lifeAreaId)), today);
   const arrow = week.status === "ahead" ? "↑ " : week.status === "behind" ? "↓ " : "";
   const showStreak = settings.gamification && settings.streakEnabled;
+  const isNew = goals.length === 0; // nothing to show yet: explain the app and start the first goal instead of empty widgets
   const streakToday = xp.history.some((h) => h.day === today);
 
   return (
@@ -61,8 +63,10 @@ export default async function Home() {
         </p>
       </section>
 
+      {isNew && <Welcome areas={allAreas.filter((a) => a.active)} />}
+
       {/* Today, this week and capacity, readable together. */}
-      <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
+      {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
         <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{open.length} to go{usage.planned > 0 && ` · ${formatDuration(usage.planned)}`}</span></h2>
@@ -113,7 +117,7 @@ export default async function Home() {
             <ChevronRight size={18} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
           </Link>
         )}
-      </div>
+      </div>}
 
       {glance.length > 0 && (
         <section className="px-s2 pt-s3 md:px-0">
@@ -139,14 +143,14 @@ export default async function Home() {
         </section>
       )}
 
-      <div className="mx-s2 mt-s3 grid gap-s2 md:mx-0 lg:grid-cols-[1.7fr_1fr]">
+      {!isNew && <div className="mx-s2 mt-s3 grid gap-s2 md:mx-0 lg:grid-cols-[1.7fr_1fr]">
         <QuickActions
           areas={allAreas.filter((a) => a.active)}
           tasks={open.map((t) => ({ id: t.id, title: t.title, actualMinutes: t.actualMinutes }))}
           goals={goals.filter((g) => g.status !== "dropped" && g.status !== "completed").map((g) => ({ id: g.id, title: g.title }))}
         />
         <QuoteCard quotes={settings.quotes} start={quoteIndex(settings.quotes, today)} weekLeft={timeLeft(today).week} yearLeft={timeLeft(today).year} />
-      </div>
+      </div>}
     </main>
   );
 }

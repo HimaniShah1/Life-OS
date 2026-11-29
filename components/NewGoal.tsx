@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { getClientToday } from "@/lib/clientDate";
+import { addDays } from "@/lib/domain/dates";
 import { defaultDates } from "@/lib/domain/quickadd";
 import type { Horizon, LifeArea } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
@@ -17,18 +18,18 @@ const input = "mt-1 w-full rounded-lg border border-border bg-surface px-3 py-3 
 type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly";
 
 /** A short sheet: what, which part of life, how far out, from when to when. Milestones come after, on the goal page. */
-export default function NewGoal({ open, onClose, horizon: startHorizon = "year", areas }: { open: boolean; onClose: () => void; horizon?: Horizon; areas: LifeArea[] }) {
+export default function NewGoal({ open, onClose, horizon: startHorizon = "year", areas, initialTitle = "", initialDays }: { open: boolean; onClose: () => void; horizon?: Horizon; areas: LifeArea[]; initialTitle?: string; /** Preset the target date to this many days from today. */ initialDays?: number }) {
   if (!open) return null;
-  return <Sheet key={startHorizon} onClose={onClose} startHorizon={startHorizon} areas={areas} />;
+  return <Sheet key={`${startHorizon}|${initialTitle}`} onClose={onClose} startHorizon={startHorizon} areas={areas} initialTitle={initialTitle} initialDays={initialDays} />;
 }
 
-function Sheet({ onClose, startHorizon, areas }: { onClose: () => void; startHorizon: Horizon; areas: LifeArea[] }) {
+function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { onClose: () => void; startHorizon: Horizon; areas: LifeArea[]; initialTitle: string; initialDays?: number }) {
   const router = useRouter();
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle);
   const [areaId, setAreaId] = useState(String(areas.find((a) => a.active)?.id ?? ""));
   const [horizon, setHorizon] = useState<Horizon>(startHorizon);
   const [start, setStart] = useState<string | null>(null); // null until the user picks a date
-  const [due, setDue] = useState<string | null>(null);
+  const [due, setDue] = useState<string | null>(() => (initialDays ? addDays(getClientToday(), initialDays) : null));
   const [minutes, setMinutes] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("none");
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
