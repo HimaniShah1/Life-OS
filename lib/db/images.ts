@@ -53,6 +53,29 @@ export async function markImageFile(db: D1Database, id: number, r2Key: string, a
   return toImage(row);
 }
 
+export type Shape = (typeof ASPECTS)[number];
+
+/** The file for one shape, if that shape has its own framing. */
+export async function getVariantKey(db: D1Database, id: number, shape: Shape): Promise<string | null> {
+  const r = await db.prepare("SELECT r2_key FROM image_variants WHERE image_id = ? AND aspect = ?").bind(id, shape).first<{ r2_key: string }>();
+  return r?.r2_key ?? null;
+}
+
+/** Records the file for one shape. Replacing it overwrites the same key, so only the row's timestamp needs a bump. */
+export async function setVariantKey(db: D1Database, id: number, shape: Shape, key: string): Promise<void> {
+  await db
+    .prepare("INSERT INTO image_variants (image_id, aspect, r2_key) VALUES (?,?,?) ON CONFLICT(image_id, aspect) DO UPDATE SET r2_key = excluded.r2_key")
+    .bind(id, shape, key)
+    .run();
+}
+
+/** Every stored object behind an image: its base file and each shape. Read before deleting, because the rows cascade. */
+export async function listFileKeys(db: D1Database, id: number): Promise<string[]> {
+  const base = (await getImageRow(db, id))?.r2_key;
+  const { results } = await db.prepare("SELECT r2_key FROM image_variants WHERE image_id = ?").bind(id).all<{ r2_key: string }>();
+  return [...new Set([...(base ? [base] : []), ...results.map((r) => r.r2_key)])];
+}
+
 export async function renameImage(db: D1Database, id: number, name: string): Promise<ImageAsset> {
   const n = (name ?? "").trim();
   if (!n) throw new ValidationError("Give the image a name");

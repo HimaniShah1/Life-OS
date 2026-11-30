@@ -56,7 +56,7 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
   return (
     <main className="mx-auto max-w-2xl space-y-s4 p-s2 md:p-s4">
       <Link href="/goals" className="inline-flex items-center gap-1 text-sm text-muted"><ArrowLeft size={16} strokeWidth={1.5} /> Goals</Link>
-      <Photo id={areas.imageId(node)} label={areas.name(node)} change={{ kind: "goal", id: node.id }} changeImageId={node.imageId} aspect="landscape" className="aspect-[16/8] rounded-2xl" />
+      <Photo id={areas.imageId(node)} label={areas.name(node)} change={{ kind: "goal", id: node.id }} changeImageId={node.imageId} aspect="landscape" shape="landscape" className="aspect-[16/8] rounded-2xl" />
       <header className="space-y-1">
         <p className="eyebrow">{areas.name(node)}</p>
         <h1 className="text-3xl leading-tight md:text-4xl">{node.title}</h1>

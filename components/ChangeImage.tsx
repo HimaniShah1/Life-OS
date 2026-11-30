@@ -43,12 +43,12 @@ export default function ChangeImage({ imageId, name, target, defaultAspect, only
     setFile(f);
   }
 
-  async function save(blob: Blob, aspect: Aspect) {
+  async function save(blobs: Record<Aspect, Blob>, aspect: Aspect) {
     setBusy(true);
     setError("");
     try {
       const fd = new FormData();
-      fd.set("file", blob, "image.webp");
+      for (const a of Object.keys(blobs) as Aspect[]) fd.set(a, blobs[a], `${a}.webp`);
       fd.set("aspect", aspect);
       if (imageId != null && !onlyThisGoal) {
         await check(await fetch(`/api/images/${imageId}`, { method: "PUT", body: fd }), "The upload failed. Your old photo is still there.");

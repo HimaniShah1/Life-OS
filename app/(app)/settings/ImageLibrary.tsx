@@ -15,11 +15,11 @@ export function AddImage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function save(blob: Blob, aspect: Aspect) {
+  async function save(blobs: Record<Aspect, Blob>, aspect: Aspect) {
     setBusy(true);
     setError("");
     const fd = new FormData();
-    fd.set("file", blob, "image.webp");
+    for (const a of Object.keys(blobs) as Aspect[]) fd.set(a, blobs[a], `${a}.webp`);
     fd.set("name", name.trim() || file?.name.replace(/\.[^.]+$/, "") || "Image");
     fd.set("aspect", aspect);
     try {

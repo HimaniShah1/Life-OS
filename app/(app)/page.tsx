@@ -54,7 +54,7 @@ export default async function Home() {
     <main className="md:p-s4">
       {/* The mantra: identity, not analytics. */}
       <section className="relative isolate flex min-h-[200px] flex-col justify-end gap-2 overflow-hidden bg-[#1a1613] p-s3 text-white md:min-h-[200px] md:rounded-2xl">
-        {hero != null && <div className="absolute inset-0 -z-10"><Photo id={hero} className="h-full w-full" /></div>}
+        {hero != null && <div className="absolute inset-0 -z-10"><Photo id={hero} shape="landscape" className="h-full w-full" /></div>}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/80 via-black/25 to-black/35" />
         <Link href="/settings" aria-label="Settings" className="absolute right-s3 top-s3 md:hidden"><Settings size={20} strokeWidth={1.5} /></Link>
         <h1 className="max-w-2xl whitespace-pre-line text-2xl font-semibold leading-tight md:text-4xl">{settings.mantra}</h1>
@@ -130,7 +130,7 @@ export default async function Home() {
               const p = pace(g, today);
               return (
                 <Link key={g.id} href={`/goals/${g.id}`} className="flex min-w-[17rem] shrink-0 snap-start items-center gap-3 rounded-xl bg-surface p-2.5 md:min-w-0">
-                  <Photo id={areas.imageId(g)} label={areas.name(g)} className="h-16 w-16 shrink-0 rounded-lg" />
+                  <Photo id={areas.imageId(g)} label={areas.name(g)} shape="square" className="h-16 w-16 shrink-0 rounded-lg" />
                   <div className="min-w-0 space-y-1">
                     <p className="line-clamp-2 text-sm font-medium leading-snug">{g.title}</p>
                     <p className="text-xs tabular-nums text-muted">{Math.round(g.progress * 100)}%</p>

@@ -2,13 +2,13 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { ASPECTS, IMAGE_TYPES, createImageRecord, listImages } from "@/lib/db/images";
 import { getDb } from "@/lib/db";
 import { respond } from "@/lib/db/http";
-import { putImageFile, readUpload, type PhotoEnv } from "@/lib/photos/store";
+import { putImageFile, putImageShapes, readImageUpload, type PhotoEnv } from "@/lib/photos/store";
 
 export const GET = () => respond(() => listImages(getDb()));
 
-/** Multipart: file, name, and optionally type, aspect, lifeAreaId. The browser sends the already cropped image. */
+/** Multipart: a cropped file per shape (portrait, landscape, square) or a single file, plus name, and optionally type, aspect, lifeAreaId. */
 export async function POST(req: Request) {
-  const up = await readUpload(req);
+  const up = await readImageUpload(req);
   if (up instanceof Response) return up;
   const f = up.form;
   const aspect = String(f.get("aspect") ?? "portrait");
@@ -21,6 +21,8 @@ export async function POST(req: Request) {
       aspect: ASPECTS.find((a) => a === aspect),
       lifeAreaId: Number.isInteger(lifeAreaId) ? lifeAreaId : null,
     });
-    return putImageFile(getCloudflareContext().env as unknown as PhotoEnv, rec.id, up.bytes, up.type);
+    const env = getCloudflareContext().env as unknown as PhotoEnv;
+    const primary = ASPECTS.find((a) => a === aspect);
+    return "shapes" in up ? putImageShapes(env, rec.id, up.shapes, primary) : putImageFile(env, rec.id, up.bytes, up.type);
   }, 201);
 }

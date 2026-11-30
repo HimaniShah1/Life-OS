@@ -62,7 +62,7 @@ export default async function ProgressPage() {
               return (
                 <li key={g.id}>
                   <Link href={`/goals/${g.id}`} className="flex items-center gap-s2 py-s2">
-                    <Photo id={areas.imageId(g)} label={areas.name(g)} className="h-14 w-14 shrink-0 rounded-lg" />
+                    <Photo id={areas.imageId(g)} label={areas.name(g)} shape="square" className="h-14 w-14 shrink-0 rounded-lg" />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <p className="eyebrow">{areas.name(g)}</p>
                       <p className="truncate text-[15px] font-medium">{g.title}</p>

@@ -18,7 +18,7 @@ export default function GoalRow({ node, today, areas, depth = 0 }: { node: GoalN
     <>
       {depth === 0 ? (
         <Link href={`/goals/${node.id}`} className="group flex gap-s2 border-b border-border py-s3 first:pt-s1">
-          <Photo id={areas.imageId(node)} label={areas.name(node)} className="h-24 w-24 shrink-0 rounded-xl md:h-28 md:w-28" />
+          <Photo id={areas.imageId(node)} label={areas.name(node)} shape="square" className="h-24 w-24 shrink-0 rounded-xl md:h-28 md:w-28" />
           <div className="min-w-0 flex-1">
             <p className="eyebrow">{areas.name(node)}</p>
             <p className="mt-0.5 font-heading text-lg leading-snug md:text-xl">{node.title}</p>

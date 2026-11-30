@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ASPECT_LABEL, ASPECT_RATIO, clampView, coverScale, cropRect, frameFor, outputSize, type Aspect, type View } from "@/lib/photos/crop";
 
 const ASPECTS: Aspect[] = ["portrait", "landscape", "square"];
+const USED_FOR: Record<Aspect, string> = { portrait: "Tall tiles", landscape: "Banners and Home", square: "Small tiles and lists" };
+const FLAT: View = { zoom: 1, x: 0, y: 0 };
 
 /**
- * Pan and zoom a photo inside a frame of the chosen shape, preview the result, then hand back the cropped WebP.
- * Drag to pan, pinch or use the slider or buttons to zoom. The saved file is exactly what the frame shows.
+ * Frame one photo three times, once per shape. Each shape keeps its own pan and zoom, so setting one never moves the others.
+ * Drag to pan, pinch or use the slider or buttons to zoom. Each saved file is exactly what its frame shows.
  */
 export default function ImageCropper({
   file,
@@ -21,7 +23,8 @@ export default function ImageCropper({
   file: File;
   defaultAspect: Aspect;
   onCancel: () => void;
-  onDone: (blob: Blob, aspect: Aspect) => void;
+  /** One cropped WebP per shape, and the shape the user started on. */
+  onDone: (blobs: Record<Aspect, Blob>, primary: Aspect) => void;
   busy?: boolean;
   confirmLabel?: string;
   error?: string;
@@ -29,9 +32,12 @@ export default function ImageCropper({
   const [aspect, setAspect] = useState<Aspect>(defaultAspect);
   const [url, setUrl] = useState("");
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
-  const [view, setView] = useState<View>({ zoom: 1, x: 0, y: 0 });
+  const [views, setViews] = useState<Record<Aspect, View>>({ portrait: FLAT, landscape: FLAT, square: FLAT });
+  const [touched, setTouched] = useState<Aspect[]>([]);
+  const view = views[aspect];
+  const setView = useCallback((v: View | ((p: View) => View)) => setViews((all) => ({ ...all, [aspect]: typeof v === "function" ? v(all[aspect]) : v })), [aspect]);
   const [step, setStep] = useState<"crop" | "preview">("crop");
-  const [result, setResult] = useState<{ blob: Blob; url: string } | null>(null);
+  const [results, setResults] = useState<Record<Aspect, { blob: Blob; url: string }> | null>(null);
   const [fail, setFail] = useState("");
   const [box, setBox] = useState({ w: 340, h: 420 });
   const imgRef = useRef<HTMLImageElement>(null);
@@ -61,8 +67,8 @@ export default function ImageCropper({
   }, []);
 
   const frame = useMemo(() => frameFor(aspect, box.w, box.h), [aspect, box]);
-  const apply = useCallback((v: View) => dims && setView(clampView(dims.w, dims.h, frame, v)), [dims, frame]);
-  useEffect(() => { if (dims) setView((v) => clampView(dims.w, dims.h, frame, v)); }, [dims, frame]);
+  const apply = useCallback((v: View) => { if (!dims) return; setView(clampView(dims.w, dims.h, frame, v)); setTouched((t) => (t.includes(aspect) ? t : [...t, aspect])); }, [dims, frame, aspect, setView]);
+  useEffect(() => { if (dims) setView((v) => clampView(dims.w, dims.h, frame, v)); }, [dims, frame, setView]);
 
   const zoomTo = (z: number) => {
     const k = z / view.zoom;
@@ -105,22 +111,27 @@ export default function ImageCropper({
     if (e.key === "-") zoomTo(view.zoom / 1.1);
   }
 
+  /** Crops the photo once per shape, each with its own framing. */
   async function makePreview() {
     if (!dims || !imgRef.current) return;
-    const r = cropRect(dims.w, dims.h, frame, view);
-    const out = outputSize(r);
-    const canvas = document.createElement("canvas");
-    canvas.width = out.width;
-    canvas.height = out.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return setFail("This browser cannot crop photos.");
-    ctx.drawImage(imgRef.current, r.sx, r.sy, r.sw, r.sh, 0, 0, out.width, out.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.88));
-    if (!blob) return setFail("Could not prepare that photo. Try a different one.");
-    setResult({ blob, url: URL.createObjectURL(blob) });
+    const out = {} as Record<Aspect, { blob: Blob; url: string }>;
+    for (const a of ASPECTS) {
+      const r = cropRect(dims.w, dims.h, frameFor(a, box.w, box.h), views[a]);
+      const size = outputSize(r);
+      const canvas = document.createElement("canvas");
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return setFail("This browser cannot crop photos.");
+      ctx.drawImage(imgRef.current, r.sx, r.sy, r.sw, r.sh, 0, 0, size.width, size.height);
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/webp", 0.88));
+      if (!blob) return setFail("Could not prepare that photo. Try a different one.");
+      out[a] = { blob, url: URL.createObjectURL(blob) };
+    }
+    setResults(out);
     setStep("preview");
   }
-  useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
+  useEffect(() => () => { if (results) Object.values(results).forEach((x) => URL.revokeObjectURL(x.url)); }, [results]);
 
   const s = dims ? coverScale(dims.w, dims.h, frame) * view.zoom : 1;
 
@@ -130,14 +141,15 @@ export default function ImageCropper({
         <div>
           <p className="eyebrow">{step === "crop" ? "Step 1 of 2" : "Step 2 of 2"}</p>
           <h2 className="text-2xl">{step === "crop" ? "Frame your photo" : "How it will look"}</h2>
+          {step === "crop" && <p className="mt-1 text-sm text-muted">Each shape keeps its own framing. Set one, then switch tabs to set the others.</p>}
         </div>
 
         {step === "crop" && (
           <>
             <div role="radiogroup" aria-label="Shape" className="flex gap-s3 border-b border-border text-sm">
               {ASPECTS.map((a) => (
-                <button key={a} type="button" role="radio" aria-checked={aspect === a} onClick={() => { setAspect(a); setView({ zoom: 1, x: 0, y: 0 }); }} className={`-mb-px border-b-2 pb-2 ${aspect === a ? "border-text font-medium" : "border-transparent text-muted"}`}>
-                  {ASPECT_LABEL[a]}
+                <button key={a} type="button" role="radio" aria-checked={aspect === a} onClick={() => setAspect(a)} className={`-mb-px border-b-2 pb-2 ${aspect === a ? "border-text font-medium" : "border-transparent text-muted"}`}>
+                  {ASPECT_LABEL[a]}{touched.includes(a) && <span className="ml-1.5 text-xs text-muted" aria-label="framed">✓</span>}
                 </button>
               ))}
             </div>
@@ -170,26 +182,22 @@ export default function ImageCropper({
               <input type="range" aria-label="Zoom" min="1" max="4" step="0.01" value={Math.min(4, view.zoom)} onChange={(e) => zoomTo(Number(e.target.value))} className="flex-1 accent-black" />
               <button type="button" aria-label="Zoom in" onClick={() => zoomTo(view.zoom * 1.15)} className="flex h-9 w-9 items-center justify-center rounded-full border border-border"><Plus size={16} /></button>
             </div>
-            <p className="text-xs text-muted">Drag the photo to choose what shows. The frame is the final picture.</p>
+            <p className="text-xs text-muted">{USED_FOR[aspect]}. Drag the photo to choose what shows. The frame is the final picture. A shape you leave alone is centred.</p>
           </>
         )}
 
-        {step === "preview" && result && (
+        {step === "preview" && results && (
           <div className="space-y-s2">
-            <div className="flex items-end gap-s2">
-              {[
-                { label: "Goal tile", cls: "aspect-[4/5] w-28" },
-                { label: "List", cls: "aspect-square w-20" },
-                { label: "Banner", cls: "aspect-[16/8] w-40" },
-              ].map((p) => (
-                <figure key={p.label} className="space-y-1">
+            <div className="flex flex-wrap items-end gap-s2">
+              {ASPECTS.map((a) => (
+                <figure key={a} className="space-y-1">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={result.url} alt="" className={`${p.cls} rounded-lg object-cover`} />
-                  <figcaption className="text-xs text-muted">{p.label}</figcaption>
+                  <img src={results[a].url} alt="" className={`${a === "portrait" ? "aspect-[4/5] w-24" : a === "square" ? "aspect-square w-24" : "aspect-video w-44"} rounded-lg object-cover`} />
+                  <figcaption className="text-xs text-muted"><span className="font-medium text-text">{ASPECT_LABEL[a]}</span><br />{USED_FOR[a]}</figcaption>
                 </figure>
               ))}
             </div>
-            <p className="text-xs text-muted">The picture is saved exactly as framed. Other places show it inside their own shapes.</p>
+            <p className="text-xs text-muted">Each place uses the framing made for its shape. Change one later and the others stay as they are.</p>
           </div>
         )}
 
@@ -199,7 +207,7 @@ export default function ImageCropper({
             <button type="button" disabled={!dims} onClick={makePreview} className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface disabled:opacity-40">Preview</button>
           ) : (
             <>
-              <button type="button" disabled={busy} onClick={() => result && onDone(result.blob, aspect)} className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface disabled:opacity-50">{busy ? "Saving" : confirmLabel}</button>
+              <button type="button" disabled={busy} onClick={() => results && onDone({ portrait: results.portrait.blob, landscape: results.landscape.blob, square: results.square.blob }, defaultAspect)} className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface disabled:opacity-50">{busy ? "Saving" : confirmLabel}</button>
               <button type="button" disabled={busy} onClick={() => setStep("crop")} className="rounded-full border border-border px-5 py-2.5 text-sm">Adjust</button>
             </>
           )}

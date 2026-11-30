@@ -16,7 +16,7 @@ export default async function SettingsPage() {
   const usage = await Promise.all(images.map(async (i) => ({ id: i.id, u: await imageUsage(db, i.id) })));
   const uses = new Map(usage.map((x) => [x.id, x.u.goals + x.u.areas + x.u.bindings]));
   const choices = images.filter((i) => i.hasFile).map((i) => ({ id: i.id, name: i.name }));
-  const thumbs = Object.fromEntries(areas.map((a) => [a.id, <Photo key={a.id} id={a.imageId} label={a.name} change={{ kind: "area", id: a.id }} aspect="square" compact className="h-12 w-12 rounded-lg" />]));
+  const thumbs = Object.fromEntries(areas.map((a) => [a.id, <Photo key={a.id} id={a.imageId} label={a.name} change={{ kind: "area", id: a.id }} aspect="square" shape="square" compact className="h-12 w-12 rounded-lg" />]));
 
   return (
     <main className="mx-auto max-w-3xl space-y-s4 p-s2 md:p-s4">
@@ -61,7 +61,7 @@ export default async function SettingsPage() {
         <div className="grid grid-cols-2 gap-s2 pt-s1 md:grid-cols-3">
           {images.map((i) => (
             <figure key={i.id} className="space-y-1.5">
-              <Photo id={i.id} label={i.name} change={{ kind: "none" }} aspect={i.aspect} className="aspect-[4/3] rounded-xl" />
+              <Photo id={i.id} label={i.name} change={{ kind: "none" }} aspect={i.aspect} shape="landscape" className="aspect-[4/3] rounded-xl" />
               <ImageActions id={i.id} name={i.name} inUse={uses.get(i.id) ?? 0} />
             </figure>
           ))}
