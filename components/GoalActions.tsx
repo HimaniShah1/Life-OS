@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDialog } from "./ConfirmDialog";
 import type { GoalStatus } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
 
@@ -13,10 +14,11 @@ const NOTE: Partial<Record<GoalStatus, string>> = {
 /** Skip, drop and reopen. Dropping never deletes: the goal and what was done on it stay in the history. */
 export default function GoalActions({ id, status, leaf }: { id: number; status: GoalStatus; leaf: boolean }) {
   const router = useRouter();
+  const { confirm } = useDialog();
   const [error, setError] = useState("");
   async function act(action: "skip" | "drop" | "reopen") {
     setError("");
-    if (action === "drop" && !confirm(leaf ? "Drop this? It stays in your history." : "Drop this and every unfinished step under it? They stay in your history.")) return;
+    if (action === "drop" && !(await confirm({ title: leaf ? "Drop this?" : "Drop this and every unfinished step under it?", body: "They stay in your history.", confirmLabel: "Drop", danger: true }))) return;
     const res = await mutate({ method: "POST", url: `/api/goals/${id}/actions`, body: { action } });
     if (!res.ok) return setError(res.error);
     router.refresh();

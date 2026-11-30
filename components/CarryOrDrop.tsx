@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDialog } from "./ConfirmDialog";
 import { doneMinutes } from "@/lib/domain/capacity";
 import { addDays } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
@@ -9,6 +10,7 @@ import { mutate } from "@/lib/mutate";
 
 export default function CarryOrDrop({ goal, weekStart }: { goal: Goal; weekStart: string }) {
   const router = useRouter();
+  const { confirm } = useDialog();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const nextWs = addDays(weekStart, 7);
@@ -24,7 +26,7 @@ export default function CarryOrDrop({ goal, weekStart }: { goal: Goal; weekStart
     if (!res.ok) return setError(res.error);
     router.refresh();
   }
-  const drop = () => confirm(`Drop "${goal.title}"? It stays in your history and is not carried forward.`) && run({ action: "drop" });
+  const drop = async () => { if (await confirm({ title: `Drop "${goal.title}"?`, body: "It stays in your history and is not carried forward.", confirmLabel: "Drop", danger: true })) void run({ action: "drop" }); };
 
   return (
     <li className="py-s3">

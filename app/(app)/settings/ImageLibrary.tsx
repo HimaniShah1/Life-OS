@@ -1,7 +1,8 @@
 "use client";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useDialog } from "@/components/ConfirmDialog";
 import ImageCropper from "@/components/ImageCropper";
 import type { Aspect } from "@/lib/photos/crop";
 
@@ -46,6 +47,7 @@ export function AddImage() {
 
 export function ImageActions({ id, name, inUse }: { id: number; name: string; inUse: number }) {
   const router = useRouter();
+  const { confirm } = useDialog();
   const [error, setError] = useState("");
   async function call(init: RequestInit) {
     setError("");
@@ -58,7 +60,7 @@ export function ImageActions({ id, name, inUse }: { id: number; name: string; in
       <input aria-label={`Name of ${name}`} defaultValue={name} className="w-full rounded-lg border border-border bg-surface px-2 py-1 text-xs" onBlur={(e) => e.target.value.trim() && e.target.value !== name && call({ method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: e.target.value }) })} />
       <p className="flex items-center justify-between text-xs text-muted">
         <span>{inUse === 0 ? "Not used yet" : `Used in ${inUse} place${inUse === 1 ? "" : "s"}`}</span>
-        <button type="button" className="underline" onClick={() => confirm(inUse ? `Delete ${name}? ${inUse} place${inUse === 1 ? "" : "s"} will show a plain tile instead.` : `Delete ${name}?`) && call({ method: "DELETE" })}>Delete</button>
+        <button type="button" aria-label={`Delete ${name}`} title="Delete" className="flex h-7 w-7 items-center justify-center rounded-lg hover:bg-bg hover:text-behind" onClick={async () => { if (await confirm({ title: `Delete ${name}?`, body: inUse ? `${inUse} place${inUse === 1 ? "" : "s"} will show a plain tile instead.` : undefined, confirmLabel: "Delete", danger: true })) void call({ method: "DELETE" }); }}><Trash2 size={15} strokeWidth={1.5} /></button>
       </p>
       {error && <p role="alert" className="text-xs text-behind">{error}</p>}
     </div>

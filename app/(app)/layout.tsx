@@ -1,4 +1,5 @@
 import BottomBar from "@/components/BottomBar";
+import { DialogProvider } from "@/components/ConfirmDialog";
 import QuickAddFab from "@/components/QuickAddFab";
 import SyncStatus from "@/components/SyncStatus";
 import Sidebar from "@/components/Sidebar";
@@ -15,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const today = await getToday();
   const { timezone } = await getSettings(getDb());
   return (
+    <DialogProvider>
     <div className="min-h-dvh md:flex">
       <TodaySync serverToday={today} timezone={timezone} />
       <SyncStatus />
@@ -24,5 +26,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <QuickAddFab areas={(await getAreas()).filter((a) => a.active)} />
       <BottomBar />
     </div>
+    </DialogProvider>
   );
 }

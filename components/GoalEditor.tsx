@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useDialog } from "./ConfirmDialog";
 import type { Goal, Horizon, LifeArea } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
 
@@ -8,6 +9,7 @@ const field = "w-full rounded-lg border border-border bg-surface px-3 py-2 text-
 
 export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeArea[] }) {
   const router = useRouter();
+  const { confirm } = useDialog();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({
     title: goal.title, description: goal.description, lifeAreaId: String(goal.lifeAreaId ?? ""), horizon: goal.horizon as Horizon,
@@ -35,7 +37,7 @@ export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeAre
   }
 
   async function remove() {
-    if (!confirm("Delete this goal and everything under it for good? To keep the history, drop it instead.")) return;
+    if (!(await confirm({ title: "Delete this goal for good?", body: "Everything under it is deleted too. To keep the history, drop it instead.", confirmLabel: "Delete", danger: true }))) return;
     const res = await mutate({ method: "DELETE", url: `/api/goals/${goal.id}` });
     if (!res.ok) return setError(res.error);
     router.push("/goals");

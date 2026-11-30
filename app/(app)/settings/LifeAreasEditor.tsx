@@ -1,15 +1,18 @@
 "use client";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { LifeArea } from "@/lib/domain/types";
+import { useDialog } from "@/components/ConfirmDialog";
 import { mutate } from "@/lib/mutate";
 
+const icon = "flex h-8 w-8 items-center justify-center rounded-lg hover:bg-bg disabled:opacity-30";
 const field = "min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm";
 
 /** Life areas are rows. Rename, reorder, hide or add them here, with no code change. Pictures are set from the image list below. */
 export default function LifeAreasEditor({ areas, thumbs }: { areas: LifeArea[]; thumbs: Record<number, React.ReactNode> }) {
   const router = useRouter();
+  const { confirm } = useDialog();
   const [name, setName] = useState("");
   const [error, setError] = useState("");
 
@@ -35,13 +38,11 @@ export default function LifeAreasEditor({ areas, thumbs }: { areas: LifeArea[]; 
               <input aria-label={`Name of ${a.name}`} defaultValue={a.name} className={`${field} w-full`} onBlur={(e) => e.target.value.trim() && e.target.value !== a.name && call({ method: "PATCH", url: `/api/life-areas/${a.id}`, body: { name: e.target.value } })} />
               <input aria-label={`Description of ${a.name}`} defaultValue={a.description} placeholder="What this area means to you" className={`${field} w-full text-xs`} onBlur={(e) => e.target.value !== a.description && call({ method: "PATCH", url: `/api/life-areas/${a.id}`, body: { description: e.target.value } })} />
             </div>
-            <div className="flex flex-col items-end gap-1 text-xs">
-              <span className="flex gap-1">
-                <button type="button" aria-label={`Move ${a.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className="disabled:opacity-30"><ArrowUp size={16} strokeWidth={1.5} /></button>
-                <button type="button" aria-label={`Move ${a.name} down`} disabled={i === areas.length - 1} onClick={() => move(i, 1)} className="disabled:opacity-30"><ArrowDown size={16} strokeWidth={1.5} /></button>
-              </span>
-              <button type="button" className="text-muted underline" onClick={() => call({ method: "PATCH", url: `/api/life-areas/${a.id}`, body: { active: !a.active } })}>{a.active ? "Hide" : "Show"}</button>
-              <button type="button" className="text-muted underline" onClick={() => confirm(`Remove ${a.name}? If goals use it, it is hidden instead.`) && call({ method: "DELETE", url: `/api/life-areas/${a.id}` })}>Remove</button>
+            <div className="grid grid-cols-2 gap-0.5 text-muted">
+              <button type="button" aria-label={`Move ${a.name} up`} title="Move up" disabled={i === 0} onClick={() => move(i, -1)} className={icon}><ArrowUp size={16} strokeWidth={1.5} /></button>
+              <button type="button" aria-label={`Move ${a.name} down`} title="Move down" disabled={i === areas.length - 1} onClick={() => move(i, 1)} className={icon}><ArrowDown size={16} strokeWidth={1.5} /></button>
+              <button type="button" aria-label={a.active ? `Hide ${a.name}` : `Show ${a.name}`} title={a.active ? "Hide" : "Show"} onClick={() => call({ method: "PATCH", url: `/api/life-areas/${a.id}`, body: { active: !a.active } })} className={icon}>{a.active ? <Eye size={16} strokeWidth={1.5} /> : <EyeOff size={16} strokeWidth={1.5} />}</button>
+              <button type="button" aria-label={`Remove ${a.name}`} title="Remove" className={`${icon} hover:text-behind`} onClick={async () => { if (await confirm({ title: `Remove ${a.name}?`, body: "If goals use it, it is hidden instead.", confirmLabel: "Remove", danger: true })) void call({ method: "DELETE", url: `/api/life-areas/${a.id}` }); }}><Trash2 size={16} strokeWidth={1.5} /></button>
             </div>
           </li>
         ))}
