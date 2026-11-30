@@ -6,7 +6,9 @@ import { formatDuration } from "@/lib/domain/format";
 import { mutate } from "@/lib/mutate";
 import { getModule } from "@/lib/modules";
 import { fitMessage, fitPlan, type Commitment } from "@/lib/planning/fit";
+import { dateVerdict, rescalePlan } from "@/lib/planning/ai";
 import { generatePlan } from "@/lib/planning/generate";
+import { label as dateLabel } from "@/lib/domain/dates";
 import type { GeneratedPlan, PlanInput } from "@/lib/planning/types";
 
 const field = "w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-base outline-none focus:border-text md:text-sm";
@@ -16,17 +18,43 @@ export interface PlanSeed extends PlanInput { lifeAreaId: number | null }
 /** The generated plan, open for editing. Nothing is saved until Accept. */
 export default function PlanEditor({ seed, onBack, onClose }: { seed: PlanSeed; onBack: () => void; onClose: () => void }) {
   const [loaded, setLoaded] = useState<{ plan: GeneratedPlan; source: "ai" | "template" } | null>(null);
+  const [failed, setFailed] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const template = () => { const { lifeAreaId: _a, ...input } = seed; setLoaded({ plan: generatePlan(input), source: "template" }); };
+
   useEffect(() => {
     let stale = false;
     const { lifeAreaId: _a, ...input } = seed;
-    const fallback = () => { if (!stale) setLoaded({ plan: generatePlan(input), source: "template" }); };
-    if (!navigator.onLine) { fallback(); return; }
+    setFailed("");
+    // Offline there is no AI, so the basic template is the only plan on offer, and it is labelled as such.
+    if (!navigator.onLine) { setLoaded({ plan: generatePlan(input), source: "template" }); return; }
     fetch("/api/plans/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), redirect: "manual" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("suggest failed"))))
-      .then((d: { plan: GeneratedPlan; source: "ai" | "template" }) => { if (!stale) setLoaded(d); })
-      .catch(fallback);
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("The planner is not reachable right now."))))
+      .then((d: { source: "ai" | "unavailable"; plan?: GeneratedPlan; error?: string }) => {
+        if (stale) return;
+        if (d.source === "ai" && d.plan) setLoaded({ plan: d.plan, source: "ai" });
+        else setFailed("The planner could not put a plan together this time.");
+      })
+      .catch((e: Error) => { if (!stale) setFailed(e.message); });
     return () => { stale = true; };
-  }, [seed]);
+  }, [seed, attempt]);
+
+  if (failed) {
+    return (
+      <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 md:items-center" onClick={onClose}>
+        <div role="alert" onClick={(e) => e.stopPropagation()} className="w-full max-w-md space-y-s2 rounded-t-2xl bg-bg p-s3 md:rounded-2xl">
+          <p className="eyebrow">Planning</p>
+          <h2 className="text-2xl">I could not build your plan</h2>
+          <p className="text-sm text-muted">{failed} Try again, or start from a basic template. The template is generic, so check the weekly time before you accept it.</p>
+          <div className="flex flex-wrap items-center gap-s2">
+            <button type="button" onClick={() => { setFailed(""); setAttempt((n) => n + 1); }} className="rounded-full bg-text px-5 py-2.5 text-sm font-medium text-surface">Try again</button>
+            <button type="button" onClick={template} className="rounded-full border border-border px-5 py-2.5 text-sm">Use a basic template</button>
+            <button type="button" onClick={onBack} className="ml-auto text-sm text-muted">Back</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!loaded) {
     return (
@@ -34,7 +62,7 @@ export default function PlanEditor({ seed, onBack, onClose }: { seed: PlanSeed; 
         <div role="status" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-t-2xl bg-bg p-s4 text-center md:rounded-2xl">
           <p className="eyebrow">Planning</p>
           <h2 className="mt-1 text-2xl">Building your plan</h2>
-          <p className="mt-2 text-sm text-muted">Working out milestones from where you are now. This takes a few seconds.</p>
+          <p className="mt-2 text-sm text-muted">Working out how long it should take from where you are now. This can take up to half a minute.</p>
         </div>
       </div>
     );
@@ -44,7 +72,11 @@ export default function PlanEditor({ seed, onBack, onClose }: { seed: PlanSeed; 
 
 function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; initial: GeneratedPlan; source: "ai" | "template"; onBack: () => void; onClose: () => void }) {
   const router = useRouter();
+  const estimate = initial.suggestedTargetDate ?? null;
   const [plan, setPlan] = useState<GeneratedPlan>(initial);
+  const [targetDate, setTargetDate] = useState(estimate ?? seed.targetDate);
+  const usingOwn = estimate != null && targetDate !== estimate;
+  const switchTarget = (to: string) => { setPlan((p) => rescalePlan(p, seed.startDate, targetDate, to)); setTargetDate(to); };
   const [ctx, setCtx] = useState<{ capacityMinutes: number; commitments: Commitment[] } | null>(null);
   const [showStrategy, setShowStrategy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,8 +92,8 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
   }, []);
 
   const fit = useMemo(
-    () => (ctx ? fitPlan({ systems: plan.systems, milestones: plan.milestones, startDate: seed.startDate, targetDate: seed.targetDate, existing: ctx.commitments, capacityMinutes: ctx.capacityMinutes, budgetMinutes: seed.budgetMinutes }) : null),
-    [ctx, plan, seed],
+    () => (ctx ? fitPlan({ systems: plan.systems, milestones: plan.milestones, startDate: seed.startDate, targetDate, existing: ctx.commitments, capacityMinutes: ctx.capacityMinutes, budgetMinutes: seed.budgetMinutes }) : null),
+    [ctx, plan, seed, targetDate],
   );
 
   const setMs = (i: number, patch: Partial<GeneratedPlan["milestones"][number]>) => setPlan((p) => ({ ...p, milestones: p.milestones.map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
@@ -87,7 +119,7 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
       method: "POST", url: "/api/plans", id: opId,
       body: {
         title: seed.title, moduleKey: plan.moduleKey, lifeAreaId: seed.lifeAreaId, level: seed.level, context: seed.context, constraints: seed.constraints,
-        startDate: seed.startDate, targetDate: seed.targetDate, strategy: plan.strategy, doneWhen: plan.doneWhen, metrics: plan.metrics,
+        startDate: seed.startDate, targetDate, strategy: plan.strategy, doneWhen: plan.doneWhen, metrics: plan.metrics,
         milestones: plan.milestones.filter((m) => m.title.trim()).map(({ title, dueDate, estMinutes }) => ({ title, dueDate, estMinutes })),
         systems: plan.systems.filter((s) => s.title.trim()).map(({ title, perWeek, minutes, enabled }) => ({ title, perWeek, minutes, enabled })),
         clientOpId: opId,
@@ -114,8 +146,20 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
             <p className="eyebrow">Suggested plan · {mod.name}</p>
             <h2 className="mt-1 text-2xl">{seed.title}</h2>
             <p className="mt-1 text-sm text-muted">A starting point, not a rule. Change anything, then accept.</p>
+            {estimate && plan.weeks != null && (
+              <div className="mt-2 rounded-xl bg-surface p-2.5 text-sm">
+                <p><span className="font-medium">About {plan.weeks} week{plan.weeks === 1 ? "" : "s"}</span> from where you are now, finishing {dateLabel(estimate)}.</p>
+                {seed.targetDate !== estimate && (
+                  <p className="mt-1 text-muted">
+                    {usingOwn ? `Using your date, ${dateLabel(seed.targetDate)}.` : `You asked for ${dateLabel(seed.targetDate)}.`}{" "}
+                    {(() => { const v = dateVerdict(seed.startDate, seed.targetDate, plan.weeks!); return v.kind === "sooner" ? `That is about ${v.weeks} week${v.weeks === 1 ? "" : "s"} sooner than this usually takes, so it will be tight. ` : v.kind === "later" ? `That leaves about ${v.weeks} weeks more than needed. ` : ""; })()}
+                    <button type="button" onClick={() => switchTarget(usingOwn ? estimate : seed.targetDate)} className="underline underline-offset-4">{usingOwn ? "Back to the estimate" : "Use my date instead"}</button>
+                  </p>
+                )}
+              </div>
+            )}
             {plan.note && <p className="mt-2 text-sm">{plan.note}</p>}
-            {source === "template" && <p className="mt-1 text-xs text-muted">Built from a standard template. The smart planner was not available.</p>}
+            {source === "template" && <p className="mt-1 text-xs text-muted">This is a generic template, not a plan built for your goal. Check the weekly time before you accept.</p>}
           </div>
           <button type="button" aria-label="Close" onClick={onClose}><X size={20} strokeWidth={1.5} /></button>
         </div>
@@ -146,7 +190,7 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
             {plan.milestones.map((m, i) => (
               <li key={m.id} className="grid grid-cols-[1fr_auto] gap-2 rounded-xl bg-surface p-2.5 md:grid-cols-[1fr_9.5rem_7rem_auto]">
                 <input aria-label={`Milestone ${i + 1} title`} value={m.title} onChange={(e) => setMs(i, { title: e.target.value })} className={`${field} col-span-2 md:col-span-1`} />
-                <input aria-label="Due date" type="date" value={m.dueDate} min={seed.startDate} max={seed.targetDate} onChange={(e) => e.target.value && setMs(i, { dueDate: e.target.value })} className={field} />
+                <input aria-label="Due date" type="date" value={m.dueDate} min={seed.startDate} max={targetDate} onChange={(e) => e.target.value && setMs(i, { dueDate: e.target.value })} className={field} />
                 <label className="flex items-center gap-1 text-xs text-muted"><span className="sr-only">Minutes of effort</span>
                   <input type="number" inputMode="numeric" min="0" step="15" value={m.estMinutes} onChange={(e) => setMs(i, { estMinutes: Math.max(0, Math.round(Number(e.target.value) || 0)) })} className={field} /> min
                 </label>
@@ -158,7 +202,7 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => setPlan((p) => ({ ...p, milestones: [...p.milestones, { id: crypto.randomUUID(), title: "", dueDate: seed.targetDate, estMinutes: 60 }] }))} className="flex items-center gap-1 text-sm text-muted underline-offset-4 hover:underline"><Plus size={14} /> Add a milestone</button>
+          <button type="button" onClick={() => setPlan((p) => ({ ...p, milestones: [...p.milestones, { id: crypto.randomUUID(), title: "", dueDate: targetDate, estMinutes: 15 }] }))} className="flex items-center gap-1 text-sm text-muted underline-offset-4 hover:underline"><Plus size={14} /> Add a milestone</button>
         </section>
 
         <section className="space-y-2">
@@ -188,7 +232,7 @@ function PlanBody({ seed, initial, source, onBack, onClose }: { seed: PlanSeed; 
         {error && <p role="alert" className="text-sm text-behind">{error}</p>}
         <div className="flex flex-wrap items-center gap-s2">
           <button type="button" onClick={accept} disabled={busy || (plan.milestones.length === 0 && plan.systems.length === 0)} className="rounded-full bg-text px-6 py-3 text-sm font-medium text-surface disabled:opacity-40">{busy ? "Creating" : "Accept plan"}</button>
-          <button type="button" onClick={() => setPlan(initial)} className="text-sm text-muted underline underline-offset-4">Reset to suggestion</button>
+          <button type="button" onClick={() => { setPlan(initial); setTargetDate(estimate ?? seed.targetDate); }} className="text-sm text-muted underline underline-offset-4">Reset to suggestion</button>
           <button type="button" onClick={onBack} className="text-sm text-muted underline underline-offset-4">Back</button>
         </div>
       </div>

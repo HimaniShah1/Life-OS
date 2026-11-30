@@ -21,6 +21,10 @@ export interface PlanSystem { id: string; title: string; perWeek: number; minute
 export interface GeneratedPlan {
   /** The planner's honest remark: what it assumed, and whether the target is realistic. */
   note?: string;
+  /** How many weeks the planner thinks it takes from where the person is now. Set by the AI planner only. */
+  weeks?: number;
+  /** The finish date that estimate gives. The person's own date may differ. */
+  suggestedTargetDate?: string;
   moduleKey: string;
   strategy: StrategyStep[];
   milestones: PlanMilestone[];
