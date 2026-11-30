@@ -1,10 +1,8 @@
--- Basic starting life areas: Career, Health, Learning, Money, Relationships, Life. Everything else is the user's to add.
+-- Basic starting life areas: Career, Health, Learning, Finance, Relationships, Life. Everything else is the user's to add.
 -- Watch, Read and Do are formats, not parts of life: they stay as Library kinds. Coding folds into Career.
 -- Renaming and reordering only happen when the user has not added their own areas (key IS NULL), so edits are never overwritten.
 -- An area that still has goals or repeating tasks is hidden, never deleted, so nothing loses its area.
 UPDATE life_areas SET name = 'Learning' WHERE key = 'learn'   AND name = 'Learn'
-   AND NOT EXISTS (SELECT 1 FROM life_areas WHERE key IS NULL);
-UPDATE life_areas SET name = 'Money'    WHERE key = 'finance' AND name = 'Finance'
    AND NOT EXISTS (SELECT 1 FROM life_areas WHERE key IS NULL);
 
 DELETE FROM life_areas
