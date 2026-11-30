@@ -20,7 +20,7 @@ export default function PlanEditor({ seed, onBack, onClose }: { seed: PlanSeed; 
   const [loaded, setLoaded] = useState<{ plan: GeneratedPlan; source: "ai" | "template" } | null>(null);
   const [failed, setFailed] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const template = () => { const { lifeAreaId: _a, ...input } = seed; setLoaded({ plan: generatePlan(input), source: "template" }); };
+  const template = () => { const { lifeAreaId: _a, ...input } = seed; setFailed(""); setLoaded({ plan: generatePlan(input), source: "template" }); };
 
   useEffect(() => {
     let stale = false;
@@ -33,7 +33,7 @@ export default function PlanEditor({ seed, onBack, onClose }: { seed: PlanSeed; 
       .then((d: { source: "ai" | "unavailable"; plan?: GeneratedPlan; error?: string }) => {
         if (stale) return;
         if (d.source === "ai" && d.plan) setLoaded({ plan: d.plan, source: "ai" });
-        else setFailed("The planner could not put a plan together this time.");
+        else setFailed(d.error && /binding/i.test(d.error) ? "The AI planner is not available here. It only runs on the deployed site." : "The planner could not put a plan together this time.");
       })
       .catch((e: Error) => { if (!stale) setFailed(e.message); });
     return () => { stale = true; };
