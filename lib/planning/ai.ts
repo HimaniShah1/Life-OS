@@ -45,7 +45,7 @@ Return:
 - sessionTitle, sessionsPerWeek, minutesPerSession: the ONE weekly routine that does the work. Make it small and sustainable: a skill or rep goal (pushups, a pose, a phrase) needs 3 to 4 sessions of 10 to 25 minutes a week, never hours. Only endurance, study or big creative projects need longer, and never more than 7 hours a week in total.
 - note: one sentence on what you assumed about where they are starting from. Do not mention dates or whether their date is realistic; the app works that out from your weeks.
 - strategy: at most 3 short steps. doneWhen: 1 or 2 short lines. metrics: at most 3.
-Be realistic about progress: a beginner adds a few reps a week at most. ${STYLE}`;
+Pace: be realistic, not cautious. Do not pad. Real progress with a small routine looks like this: going from 5 half pushups to 10 full pushups takes about 6 to 8 weeks; running 5 km from nothing takes 8 to 9 weeks; a short skill target takes 4 to 10 weeks. Each stage of a skill goal is usually 1 to 3 weeks. Only large goals (a career move, a big body change, fluency in a language) run past 6 months. The person's own deadline is a hint of what they believe is doable: if it is plausible, aim near it rather than doubling it. ${STYLE}`;
 
 export function planUser(i: PlanInput): string {
   const mod = getModule(i.moduleKey);
