@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { listActivity, type ActivityKind } from "@/lib/db/activity";
+import { listReviews } from "@/lib/db/coachReviews";
+import CoachReviewCard from "@/components/CoachReviewCard";
 import { addDays, label } from "@/lib/domain/dates";
 import { formatDuration, longDate } from "@/lib/domain/format";
 import { getToday } from "@/lib/today";
@@ -14,6 +16,7 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const span = [30, 90, 365].includes(Number(days)) ? Number(days) : 30;
   const today = await getToday();
   const events = (await listActivity(getDb(), { fromDay: addDays(today, -span), limit: 500 })).filter((e) => e.kind !== "started");
+  const reviews = await listReviews(getDb());
   const byDay = new Map<string, typeof events>();
   for (const e of events) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e]);
 
@@ -26,6 +29,12 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
           {[30, 90, 365].map((d) => <Link key={d} href={`/history?days=${d}`} className={span === d ? "font-medium text-text underline underline-offset-4" : ""}>{d === 365 ? "Year" : `${d} days`}</Link>)}
         </p>
       </header>
+      {reviews.length > 0 && (
+        <details className="border-t border-border pt-s2">
+          <summary className="cursor-pointer text-xl">Coach reviews <span className="font-sans text-sm text-muted">{reviews.length}</span></summary>
+          <div className="mt-s2 space-y-s2">{reviews.map((r) => <CoachReviewCard key={`${r.kind}:${r.periodStart}`} review={r} />)}</div>
+        </details>
+      )}
       {events.length === 0 ? (
         <p className="border-t border-border pt-s3 text-sm text-muted">Nothing recorded yet. Finish a task and it shows up here.</p>
       ) : (

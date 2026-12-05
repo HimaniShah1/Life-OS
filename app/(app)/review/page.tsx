@@ -3,8 +3,11 @@ import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import CarryOrDrop from "@/components/CarryOrDrop";
 import ReviewNotes from "@/components/ReviewNotes";
 import WeekPicker from "@/components/WeekPicker";
+import CoachReviewCard from "@/components/CoachReviewCard";
 import { getDb } from "@/lib/db";
 import { ensureWeek, getWeekPlan, listCommitments, upcomingLimit } from "@/lib/db/commitments";
+import { getReviewFor } from "@/lib/db/coachReviews";
+import { latestReviews } from "@/lib/server/coach";
 import { listGoals } from "@/lib/db/goals";
 import { getReview } from "@/lib/db/reviews";
 import { generateInstances } from "@/lib/db/recurrence";
@@ -30,6 +33,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const [goals, saved, plan, promisedHere, nextPlan, nextPromised] = await Promise.all([
     listGoals(db), getReview(db, ws), getWeekPlan(db, ws), listCommitments(db, ws), getWeekPlan(db, nextWs), listCommitments(db, nextWs),
   ]);
+  const latest = await latestReviews(db, today); // writes the newest week and month reviews the first time
+  const weekReview = latest.week?.periodStart === ws ? latest.week : await getReviewFor(db, "week", ws);
   const promisedIds = new Set(promisedHere.map((c) => c.goalId).filter((id): id is number => id != null));
   const scoreLine = plan?.closedAt ? `Kept ${plan.kept} of ${plan.committed}` : promisedHere.length ? weekLine(goals, promisedHere.map((c) => c.goalId)).split(" this week")[0] : null;
 
@@ -65,6 +70,13 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           <Link href={`/review?week=${addDays(ws, 7)}`} aria-label="Next week"><ChevronRight size={18} strokeWidth={1.5} /></Link>
         </div>
       </header>
+
+      {(latest.month || weekReview) && (
+        <div className="space-y-s2">
+          {latest.month && <CoachReviewCard review={latest.month} />}
+          {weekReview && <CoachReviewCard review={weekReview} />}
+        </div>
+      )}
 
       <section className="grid grid-cols-2 gap-y-s2 border-y border-border py-s2 text-center sm:grid-cols-4 sm:divide-x sm:divide-border">
         <div><p className="eyebrow">Planned</p><p className="mt-1 font-heading text-2xl">{formatDuration(cap.planned)}</p></div>

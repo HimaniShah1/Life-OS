@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import CloseToday from "@/components/CloseToday";
+import CoachReviewCard from "@/components/CoachReviewCard";
 import NotThisWeek from "@/components/NotThisWeek";
 import WeekPicker from "@/components/WeekPicker";
 import Welcome from "@/components/Welcome";
@@ -15,7 +16,8 @@ import QuoteCard from "@/components/QuoteCard";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
-import { ensureWeek, listCommitments } from "@/lib/db/commitments";
+import { ensureWeek, getWeekPlan, listCommitments } from "@/lib/db/commitments";
+import { latestReviews } from "@/lib/server/coach";
 import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
@@ -23,7 +25,7 @@ import { getXpSummary } from "@/lib/db/xp";
 import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
 import { recommendNow } from "@/lib/planning/now";
 import { autoPickMessage, checkInFor, weekLine } from "@/lib/domain/commitments";
-import { weekEnd, weekStart } from "@/lib/domain/dates";
+import { addDays, weekEnd, weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
@@ -41,6 +43,10 @@ export default async function Home() {
   const plan = await ensureWeek(db, today); // closes past weeks and opens this one with its earned limit
   const [goals, settings, hero, xp, areas, allAreas, commitments] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas(), listCommitments(db, plan.weekStart)]);
   const tasks = tasksFor(goals, today);
+  // The coach's last weekly verdict stays on Home until the week after it has been chosen.
+  const { week: coach } = await latestReviews(db, today);
+  const coachNext = coach ? await getWeekPlan(db, addDays(coach.periodStart, 7)) : null;
+  const showCoach = coach != null && (!coachNext || coachNext.provisional || coachNext.autoPicked);
   const promisedIds = commitments.map((c) => c.goalId);
   const promised = new Set(promisedIds.filter((id): id is number => id != null));
   const { promises, extras } = checkInFor(goals, today, promised);
@@ -84,6 +90,10 @@ export default async function Home() {
       </section>
 
       {isNew && <Welcome areas={allAreas.filter((a) => a.active)} />}
+
+      {!isNew && showCoach && coach && (
+        <div className="mx-s2 mt-s2 md:mx-0"><CoachReviewCard review={coach} /></div>
+      )}
 
       {!isNew && showPicker && (
         <div className="mx-s2 mt-s2 md:mx-0">

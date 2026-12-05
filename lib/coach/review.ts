@@ -17,10 +17,13 @@ function headlineFor(f: ReviewFacts): string {
 
 /** The review written from the facts alone, with no AI. Used without a key or when Claude can't answer. */
 export function templateReview(f: ReviewFacts): ReviewText {
+  const { kept, committed } = f.score;
+  const scoreLine = committed > 0 ? `You kept ${kept} of ${committed} promises, ${Math.round((kept / committed) * 100)}%.` : "You made no promises.";
+  const keepAll = (n: number) => `Next week you have ${n}. Keep ${n === 1 ? "it" : n === 2 ? "both" : `all ${n}`}.`;
   return {
     headline: headlineFor(f),
-    body: f.facts.slice(0, 3).map((x) => x.text).join(" "),
-    order: f.facts[0]?.order ?? DEFAULT_ORDER,
+    body: [scoreLine, ...f.facts.slice(0, 3).map((x) => x.text)].join(" "),
+    order: f.facts[0]?.order ?? (f.nextLimit != null ? keepAll(f.nextLimit) : DEFAULT_ORDER),
   };
 }
 

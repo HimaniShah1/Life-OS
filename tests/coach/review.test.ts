@@ -27,14 +27,19 @@ describe("templateReview", () => {
   it("writes the headline from the score, the body from the facts and the order from the worst fact", () => {
     const r = templateReview(facts);
     expect(r.headline).toBe("Week of 7 Dec. Kept 3 of 7.");
-    expect(r.body).toBe("Trek ready is 40 points behind and ends in 14 days. Added 2 goals and finished 0 in the last 28 days.");
+    expect(r.body).toBe("You kept 3 of 7 promises, 43%. Trek ready is 40 points behind and ends in 14 days. Added 2 goals and finished 0 in the last 28 days.");
     expect(r.order).toBe("Next week: Trek ready first, before anything else.");
   });
   it("names the month for a month review", () => {
     expect(templateReview({ ...facts, kind: "month", periodStart: "2026-12-01", facts: [] }).headline).toBe("December. Kept 3 of 7.");
   });
-  it("still gives one order with no facts", () => {
-    expect(templateReview({ ...facts, facts: [] }).order).toBe("Keep every promise next week to earn more.");
+  it("states the score plainly and orders next week's limit when no pattern fired", () => {
+    const r = templateReview({ ...facts, score: { committed: 7, kept: 1 }, nextLimit: 2, facts: [] });
+    expect(r.body).toBe("You kept 1 of 7 promises, 14%.");
+    expect(r.order).toBe("Next week you have 2. Keep both.");
+  });
+  it("still gives one order with no facts and no next limit", () => {
+    expect(templateReview({ ...facts, kind: "month", nextLimit: null, facts: [] }).order).toBe("Keep every promise next week to earn more.");
   });
 });
 
