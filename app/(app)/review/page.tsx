@@ -2,11 +2,14 @@ import Link from "next/link";
 import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import CarryOrDrop from "@/components/CarryOrDrop";
 import ReviewNotes from "@/components/ReviewNotes";
+import WeekPicker from "@/components/WeekPicker";
 import { getDb } from "@/lib/db";
+import { ensureWeek, getWeekPlan, listCommitments, upcomingLimit } from "@/lib/db/commitments";
 import { listGoals } from "@/lib/db/goals";
 import { getReview } from "@/lib/db/reviews";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
+import { suggestCommitments, weekLine } from "@/lib/domain/commitments";
 import { doneMinutes, overPlannedWarning, weekCapacity, weekLeaves } from "@/lib/domain/capacity";
 import { addDays, isDateString, isoWeek, label, weekEnd, weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
@@ -19,17 +22,36 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const today = await getToday();
   const db = getDb();
   const settings = await getSettings(db); // sets the week start before any date maths below
-  const ws = weekStart(isDateString(week) ? week : today);
+  const current = await ensureWeek(db, today); // closes finished weeks so their scores are frozen
+  // With no week asked for, review the last finished week: this one if it was closed early, else the one before.
+  const ws = isDateString(week) ? weekStart(week) : current.closedAt ? current.weekStart : addDays(current.weekStart, -7);
   const nextWs = addDays(ws, 7);
   await generateInstances(db, today, addDays(nextWs, 6)); // next week must already hold its repeating tasks to be planned honestly
-  const [goals, saved] = await Promise.all([listGoals(db), getReview(db, ws)]);
+  const [goals, saved, plan, promisedHere, nextPlan, nextPromised] = await Promise.all([
+    listGoals(db), getReview(db, ws), getWeekPlan(db, ws), listCommitments(db, ws), getWeekPlan(db, nextWs), listCommitments(db, nextWs),
+  ]);
+  const promisedIds = new Set(promisedHere.map((c) => c.goalId).filter((id): id is number => id != null));
+  const scoreLine = plan?.closedAt ? `Kept ${plan.kept} of ${plan.committed}` : promisedHere.length ? weekLine(goals, promisedHere.map((c) => c.goalId)).split(" this week")[0] : null;
+
+  // "Choose your N" for the week after the one reviewed, while that week is still open.
+  const canPick = nextWs > weekStart(today) || (nextPlan != null && nextPlan.closedAt == null);
+  const nextLimit = canPick ? await upcomingLimit(db, nextWs) : 0;
+  const nextEnd = weekEnd(nextWs);
+  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
+  const nextPool = goals.filter((g) => g.horizon === "day" && !parents.has(g.id) && g.endDate >= nextWs && g.endDate <= nextEnd && (g.status === "planned" || g.status === "in_progress"));
+  const chosen = new Set(nextPromised.length ? nextPromised.map((c) => c.goalId) : suggestCommitments(nextPool, goals, nextLimit, today));
+  const pickItems = nextPool
+    .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.sortOrder - b.sortOrder)
+    .map((g) => ({ id: g.id, title: g.title, estMinutes: g.estMinutes, date: g.endDate, checked: chosen.has(g.id) }));
 
   const cap = weekCapacity(goals, ws, settings.weeklyCapacityMinutes);
   const nextCap = weekCapacity(goals, nextWs, settings.weeklyCapacityMinutes);
   const warning = overPlannedWarning(cap);
   const inWeek = weekLeaves(goals, ws);
   const tracked = inWeek.reduce((s, g) => s + g.actualMinutes, 0);
-  const unfinished = inWeek.filter((g) => g.status === "planned" || g.status === "in_progress");
+  const stillOpen = inWeek.filter((g) => g.status === "planned" || g.status === "in_progress");
+  const notKept = stillOpen.filter((g) => promisedIds.has(g.id)); // a missed promise is final: no carry, no drop
+  const unfinished = stillOpen.filter((g) => !promisedIds.has(g.id));
   const closed = inWeek.filter((g) => g.status === "carried_forward" || g.status === "dropped" || g.status === "skipped");
 
   return (
@@ -50,6 +72,23 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         <div><p className="eyebrow">Remaining</p><p className="mt-1 font-heading text-2xl">{formatDuration(cap.remaining)}</p></div>
         <div><p className="eyebrow">Capacity</p><p className="mt-1 font-heading text-2xl">{formatDuration(settings.weeklyCapacityMinutes)}</p></div>
       </section>
+
+      {scoreLine && (
+        <section className="space-y-1">
+          <p className="eyebrow">Promises</p>
+          <p className="font-heading text-3xl">{scoreLine}</p>
+          {notKept.length > 0 && (
+            <ul className="divide-y divide-border border-y border-border text-sm">
+              {notKept.map((g) => (
+                <li key={g.id} className="flex items-center gap-3 py-2.5">
+                  <span className="min-w-0 flex-1 truncate">{g.title}</span>
+                  <span className="text-xs font-medium text-behind">Not kept</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       {warning && (
         <p role="alert" className="flex items-start gap-2 border-l-2 border-behind pl-s2 text-sm text-behind"><AlertTriangle size={18} strokeWidth={1.5} className="mt-0.5 shrink-0" />{warning}</p>
@@ -85,6 +124,10 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
             ))}
           </ul>
         </section>
+      )}
+
+      {canPick && (
+        <WeekPicker key={nextWs} weekStart={nextWs} limit={nextLimit} capacityMinutes={settings.weeklyCapacityMinutes} pool={pickItems} heading={`Choose your ${nextLimit} for next week`} />
       )}
 
       <section className="space-y-s1">

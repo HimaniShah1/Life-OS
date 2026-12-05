@@ -43,7 +43,7 @@ export default function WeekPicker({ weekStart, limit, capacityMinutes, pool, he
       <p className="eyebrow">Week of {label(weekStart)}</p>
       <h2 className="text-xl">{heading ?? `Choose your ${limit}`}</h2>
       <p className="mt-1 text-sm text-muted">
-        You've earned {limit} promise{limit === 1 ? "" : "s"} this week. I ticked the ones with the nearest deadlines. Swap any of them.
+        You've earned {limit} promise{limit === 1 ? "" : "s"}. I ticked the ones with the nearest deadlines. Swap any of them.
       </p>
       {pool.length === 0 ? (
         <p className="py-s1 text-sm text-muted">No tasks are planned for this week yet. Add some, then choose.</p>

@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { nextLimit, refusalMessage, suggestCommitments } from "@/lib/domain/commitments";
-import { weekEnd, weekStart } from "@/lib/domain/dates";
+import { addDays, weekEnd, weekStart } from "@/lib/domain/dates";
 import { ValidationError } from "./errors";
 import { listGoals } from "./goals";
 import { skipTask } from "./tasks";
@@ -74,6 +74,16 @@ async function earnedLimit(db: D1Database, before: string): Promise<number> {
   return nextLimit(last ? { committed: last.committed, kept: last.kept, limit: last.task_limit } : null);
 }
 
+/** The limit a week that hasn't started yet will have: earned from the week before it, as it stands now. */
+export async function upcomingLimit(db: D1Database, ws: string): Promise<number> {
+  const row = await planRow(db, ws);
+  if (row) return row.task_limit;
+  const prev = await planRow(db, addDays(ws, -7));
+  if (!prev) return earnedLimit(db, ws);
+  if (prev.closed_at) return nextLimit({ committed: prev.committed, kept: prev.kept, limit: prev.task_limit });
+  return nextLimit({ ...(await liveScore(db, prev.week_start)), limit: prev.task_limit });
+}
+
 /** Day tasks due in a week, the pool promises are chosen from. */
 async function weekPool(db: D1Database, ws: string) {
   const goals = await listGoals(db);
@@ -129,7 +139,10 @@ async function openRow(db: D1Database, ws: string): Promise<PlanRow> {
 
 /** Saves her choice for a week, replacing whatever was there. Refuses more than the week has earned. */
 export async function chooseCommitments(db: D1Database, ws: string, goalIds: number[], today: string): Promise<WeekPlan> {
-  void today;
+  if (ws > weekStart(today) && !(await planRow(db, ws))) {
+    const limit = await upcomingLimit(db, ws);
+    await db.prepare("INSERT OR IGNORE INTO week_plans (week_start, task_limit, provisional, opened_on) VALUES (?, ?, 0, ?)").bind(ws, limit, today).run();
+  }
   const row = await openRow(db, ws);
   const ids = [...new Set(goalIds)];
   if (ids.length > row.task_limit) throw new ValidationError(refusalMessage(row.task_limit));

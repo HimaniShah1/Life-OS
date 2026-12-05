@@ -108,6 +108,25 @@ describe("choosing and promising", () => {
   });
 });
 
+describe("choosing next week from the review", () => {
+  it("creates next week's row on save with the earned limit", async () => {
+    const ids: number[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await dayTask("2026-12-09")).id);
+    await ensureWeek(db, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", ids, "2026-12-07");
+    await completeTask(db, ids[0], "2026-12-09");
+    await completeTask(db, ids[1], "2026-12-09");
+    const next = [await dayTask("2026-12-15"), await dayTask("2026-12-16"), await dayTask("2026-12-17")].map((t) => t.id);
+    const w = await chooseCommitments(db, "2026-12-14", next, "2026-12-13");
+    expect(w).toMatchObject({ weekStart: "2026-12-14", limit: 3, provisional: false });
+    expect(await ensureWeek(db, "2026-12-14")).toMatchObject({ limit: 3, provisional: false, autoPicked: false });
+  });
+
+  it("refuses to choose for a past week that never opened", async () => {
+    await expect(chooseCommitments(db, "2026-11-16", [], "2026-12-07")).rejects.toThrow(/not been opened/);
+  });
+});
+
 describe("closeToday", () => {
   it("skips open promises due today and closes the week on its last day", async () => {
     const a = await dayTask("2026-12-13");
