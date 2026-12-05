@@ -15,7 +15,7 @@ import QuoteCard from "@/components/QuoteCard";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
-import { ensureWeek, getWeekPlan, listCommitments } from "@/lib/db/commitments";
+import { ensureWeek, getWeekPlan, listCommitments, upcomingLimit } from "@/lib/db/commitments";
 import { storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
@@ -64,6 +64,18 @@ export default async function Home() {
         .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
         .map((g) => ({ id: g.id, title: g.title, estMinutes: g.estMinutes, date: g.endDate, checked: promised.has(g.id) }))
     : [];
+  // Nothing to plan this week (a weekend before the first plan, say): offer next week's picker here, not only on Review.
+  const nextWs = addDays(plan.weekEnd, 1);
+  const nextPlan = commitments.length === 0 && pickPool.length === 0 ? await getWeekPlan(db, nextWs) : null;
+  const nextPool =
+    commitments.length === 0 && pickPool.length === 0 && (!nextPlan || nextPlan.provisional)
+      ? goals.filter((g) => g.horizon === "week" && g.endDate >= nextWs && g.endDate <= addDays(nextWs, 6) && (g.status === "planned" || g.status === "in_progress"))
+      : [];
+  const nextLimit = nextPool.length ? await upcomingLimit(db, nextWs) : 0;
+  const nextPromised = nextPool.length ? new Set((await listCommitments(db, nextWs)).map((c) => c.goalId)) : new Set<number | null>();
+  const nextPick = nextPool
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+    .map((g) => ({ id: g.id, title: g.title, estMinutes: g.estMinutes, date: g.endDate, checked: nextPromised.size === 0 || nextPromised.has(g.id) }));
   const doneToday = tasks.reduce((sum, t) => sum + doneMinutes(t), 0);
   const pick = recommendNow(goals, today, { freeMinutes: settings.dailyCapacityMinutes - doneToday });
   const next = pick?.task ?? nextTask(goals, today);
@@ -105,15 +117,23 @@ export default async function Home() {
         </div>
       )}
 
+      {!isNew && nextPick.length > 0 && (
+        <div className="mx-s2 mt-s2 md:mx-0">
+          <WeekPicker key={nextWs} weekStart={nextWs} limit={nextLimit} capacityMinutes={settings.weeklyCapacityMinutes} pool={nextPick} heading={nextLimit > 0 ? `Choose your ${nextLimit} for next week` : "Choose next week's goals"} />
+        </div>
+      )}
+
       {/* Today, this week and capacity, readable together. */}
       {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
         <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
+          {(commitments.length > 0 || showPicker) && <>
           <h2 className="text-xl">This week&apos;s promises <span className="font-sans text-sm text-muted">{openPromises.length} to finish by Sunday</span></h2>
           <p className="text-sm font-medium">{weekLine(goals, promisedIds)}</p>
           {plan.autoPicked && <p className="text-xs text-muted">{autoPickMessage(commitments.length)}</p>}
           <TaskList key={`p${promiseGoals.map((g) => `${g.id}:${g.status}`).join()}`} compact tasks={promiseGoals.map(asGoal)} empty={showPicker ? "Choose this week's goals above." : "No promises this week."} />
+          </>}
 
-          <div className="mt-s2 flex items-center justify-between gap-2">
+          <div className={`${commitments.length > 0 || showPicker ? "mt-s2 " : ""}flex items-center justify-between gap-2`}>
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openRoutines.length} routine{openRoutines.length === 1 ? "" : "s"} to go</span></h2>
             <AddToggle horizon="day" label="Add a task for today" />
           </div>
