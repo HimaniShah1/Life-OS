@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGoal } from "@/lib/db/goals";
-import { completeTask } from "@/lib/db/tasks";
+import { carryTask, completeTask, dropTask, updateGoalTracked } from "@/lib/db/tasks";
+import { assertUnlocked } from "@/lib/db/locks";
 import { chooseCommitments, closeToday, ensureWeek, getWeekPlan, listClosedWeeks, listCommitments, promise } from "@/lib/db/commitments";
 import { setWeekStartsOn, weekStart } from "@/lib/domain/dates";
 
@@ -123,5 +124,35 @@ describe("closeToday", () => {
     await ensureWeek(db, "2026-12-07");
     await chooseCommitments(db, "2026-12-07", [a.id], "2026-12-07");
     expect(await closeToday(db, "2026-12-09")).toEqual({ skipped: 1, weekClosed: false });
+  });
+});
+
+describe("locks", () => {
+  async function promised(over: Record<string, unknown> = {}) {
+    const t = await dayTask("2026-12-08", over);
+    await ensureWeek(db, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", [t.id], "2026-12-07");
+    return t;
+  }
+
+  it("refuses moving, deleting or carrying a committed task, but allows drop", async () => {
+    const t = await promised();
+    await expect(updateGoalTracked(db, t.id, { endDate: "2026-12-10", startDate: "2026-12-10" }, "2026-12-08")).rejects.toThrow(/promise for this week/);
+    await expect(carryTask(db, t.id, "2026-12-08", "2026-12-14")).rejects.toThrow(/promise for this week/);
+    await expect(assertUnlocked(db, t.id, "delete")).rejects.toThrow(/promise for this week/);
+    expect((await updateGoalTracked(db, t.id, { title: "renamed", endDate: t.endDate }, "2026-12-08")).title).toBe("renamed");
+    expect((await dropTask(db, t.id, "2026-12-08")).status).toBe("dropped");
+  });
+
+  it("refuses deleting a parent whose child is committed", async () => {
+    const parent = await createGoal(db, { horizon: "week", title: "trek prep", startDate: "2026-12-07", endDate: "2026-12-13" });
+    await promised({ parentId: parent.id });
+    await expect(assertUnlocked(db, parent.id, "delete")).rejects.toThrow(/promise for this week/);
+  });
+
+  it("unlocks once the week is closed", async () => {
+    const t = await promised();
+    await ensureWeek(db, "2026-12-14");
+    await expect(assertUnlocked(db, t.id, "delete")).resolves.toBeUndefined();
   });
 });

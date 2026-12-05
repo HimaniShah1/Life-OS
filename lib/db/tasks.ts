@@ -4,6 +4,7 @@ import { doneMinutes } from "@/lib/domain/capacity";
 import { addDays } from "@/lib/domain/dates";
 import type { Goal, GoalStatus } from "@/lib/domain/types";
 import { logActivity } from "./activity";
+import { assertUnlocked } from "./locks";
 import { NotFoundError, ValidationError } from "./errors";
 import { createGoal, getGoal, listGoals, updateGoal, type GoalPatch, type NewGoal } from "./goals";
 import { awardXP } from "./xp";
@@ -34,6 +35,8 @@ export async function createGoalTracked(db: D1Database, input: NewGoal, day: str
 /** Updates a goal and keeps history and XP in step with any status change. */
 export async function updateGoalTracked(db: D1Database, id: number, patch: GoalPatch, day: string): Promise<Goal> {
   const before = await getGoal(db, id);
+  const moves = before && ((patch.startDate !== undefined && patch.startDate !== before.startDate) || (patch.endDate !== undefined && patch.endDate !== before.endDate));
+  if (moves) await assertUnlocked(db, id, "date");
   const after = await updateGoal(db, id, patch);
   await record(db, before, after, day);
   return after;
@@ -70,6 +73,7 @@ export async function carryTask(db: D1Database, id: number, day: string, nextWee
     return { closed: goal, next: next ? await getGoal(db, next.id) : null };
   }
   if (!OPEN.includes(goal.status)) throw new ValidationError("only unfinished goals can be carried");
+  await assertUnlocked(db, id, "carry");
   if (nextWeekStart <= goal.endDate) throw new ValidationError("a goal can only be carried to a later week");
   const plan = planCarry(goal, nextWeekStart);
   if (plan.remainingMinutes <= 0 && goal.estMinutes > 0) return { closed: await completeTask(db, id, day), next: null };
