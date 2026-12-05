@@ -123,3 +123,14 @@ describe("offline queue", () => {
     expect(op.headers["X-Client-Date"]).toBe("2026-11-20");
   });
 });
+
+describe("promises refused on replay", () => {
+  it("a promise queued offline and refused because the week filled up is dropped with the refusal copy", async () => {
+    const msg = "You've earned 1 this week. Finish them to unlock more.";
+    const { q, fetchFn } = setup(() => Response.json({ error: msg }, { status: 400 }));
+    const id = await q.enqueue({ id: "p1", method: "POST", url: "/api/commitments", body: { goalId: 4 } });
+    const r = await q.replay(fetchFn);
+    expect(r.outcomes[id]).toEqual({ status: "dropped", error: msg });
+    expect(r.pending).toBe(0);
+  });
+});

@@ -124,3 +124,6 @@ export const planInputSchema = z.object({
   constraints: z.string().max(2000),
   budgetMinutes: z.number().int().min(0).max(24 * 60 * 7).nullable(),
 });
+
+export const weekChoose = z.object({ goalIds: z.array(id).max(50) });
+export const promiseCreate = z.object({ goalId: id });
