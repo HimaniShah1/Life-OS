@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
+import CloseToday from "@/components/CloseToday";
+import NotThisWeek from "@/components/NotThisWeek";
+import WeekPicker from "@/components/WeekPicker";
 import Welcome from "@/components/Welcome";
 import PaceBadge from "@/components/PaceBadge";
 import PendingTasks from "@/components/PendingTasks";
@@ -12,13 +15,15 @@ import QuoteCard from "@/components/QuoteCard";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
+import { ensureWeek, listCommitments } from "@/lib/db/commitments";
 import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
 import { getXpSummary } from "@/lib/db/xp";
 import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
 import { recommendNow } from "@/lib/planning/now";
-import { weekStart } from "@/lib/domain/dates";
+import { autoPickMessage, checkInFor, weekLine } from "@/lib/domain/commitments";
+import { weekEnd, weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
@@ -32,8 +37,23 @@ export default async function Home() {
   const today = await getToday();
   const db = getDb();
   await generateInstances(db, today); // today's repeating tasks exist as real rows before the page reads them
-  const [goals, settings, hero, xp, areas, allAreas] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas()]);
+  await getSettings(db); // sets the week start before the week is opened
+  const plan = await ensureWeek(db, today); // closes past weeks and opens this one with its earned limit
+  const [goals, settings, hero, xp, areas, allAreas, commitments] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas(), listCommitments(db, plan.weekStart)]);
   const tasks = tasksFor(goals, today);
+  const promisedIds = commitments.map((c) => c.goalId);
+  const promised = new Set(promisedIds.filter((id): id is number => id != null));
+  const { promises, extras } = checkInFor(goals, today, promised);
+  const openPromises = promises.filter((t) => !isDone(t) && t.status !== "skipped");
+  const asItem = (t: (typeof tasks)[number]) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t), skipped: t.status === "skipped" });
+  const showPicker = plan.provisional && plan.closedAt == null;
+  const weekEndDay = weekEnd(plan.weekStart);
+  const pickPool = showPicker
+    ? goals
+        .filter((g) => g.horizon === "day" && g.endDate >= plan.weekStart && g.endDate <= weekEndDay && (g.status === "planned" || g.status === "in_progress") && !goals.some((c) => c.parentId === g.id))
+        .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.sortOrder - b.sortOrder)
+        .map((g) => ({ id: g.id, title: g.title, estMinutes: g.estMinutes, date: g.endDate, checked: promised.has(g.id) }))
+    : [];
   const doneToday = tasks.reduce((sum, t) => sum + doneMinutes(t), 0);
   const pick = recommendNow(goals, today, { freeMinutes: settings.dailyCapacityMinutes - doneToday });
   const next = pick?.task ?? nextTask(goals, today);
@@ -65,15 +85,25 @@ export default async function Home() {
 
       {isNew && <Welcome areas={allAreas.filter((a) => a.active)} />}
 
+      {!isNew && showPicker && (
+        <div className="mx-s2 mt-s2 md:mx-0">
+          <WeekPicker key={plan.weekStart} weekStart={plan.weekStart} limit={plan.limit} capacityMinutes={settings.weeklyCapacityMinutes} pool={pickPool} />
+        </div>
+      )}
+
       {/* Today, this week and capacity, readable together. */}
       {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
         <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{open.length} to go{usage.planned > 0 && ` · ${formatDuration(usage.planned)}`}</span></h2>
+            <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openPromises.length} promise{openPromises.length === 1 ? "" : "s"} to go</span></h2>
             <AddToggle horizon="day" label="Add a task for today" />
           </div>
-          <TaskList key={tasks.map((t) => `${t.id}:${isDone(t)}`).join()} compact tasks={tasks.map((t) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t) }))} />
+          <p className="text-sm font-medium">{weekLine(goals, promisedIds)}</p>
+          {plan.autoPicked && <p className="text-xs text-muted">{autoPickMessage(commitments.length)}</p>}
+          <TaskList key={promises.map((t) => `${t.id}:${t.status}`).join()} compact notDone tasks={promises.map(asItem)} empty={showPicker ? "Choose this week's promises above." : "No promises due today."} />
+          <NotThisWeek key={extras.map((t) => `${t.id}:${t.status}`).join()} tasks={extras.map(asItem)} />
           <PendingTasks date={today} />
+          {promises.length > 0 && <div className="mt-s1"><CloseToday day={today} open={openPromises.length} /></div>}
           <div className="mt-s1 flex flex-wrap items-center gap-x-s2 gap-y-1">
             <StartNextTask className="w-full sm:w-auto" label={next ? `Start focus · ${next.title}` : "Start focus"} next={next && { id: next.id, title: next.title, actualMinutes: next.actualMinutes, target: next.target }} />
             {overToday > 0 && <p className="text-xs font-medium text-behind">Over today's capacity by {formatDuration(overToday)}</p>}
