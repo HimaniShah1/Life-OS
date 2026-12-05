@@ -1,4 +1,6 @@
-import type { GoalStatus } from "./types";
+import { buildTree, pace } from "./progress";
+import { ancestors } from "./tasks";
+import type { Goal, GoalNode, GoalStatus } from "./types";
 
 /** The first week ever: one promise a day. */
 export const FIRST_LIMIT = 7;
@@ -26,3 +28,39 @@ export function nextLimit(last: { committed: number; kept: number; limit: number
 
 export const refusalMessage = (limit: number) => `You've earned ${limit} this week. Finish them to unlock more.`;
 export const autoPickMessage = (n: number) => `You didn't choose, so I picked your ${n}.`;
+
+const isOpen = (g: Goal) => g.status === "planned" || g.status === "in_progress";
+
+function nodesById(goals: Goal[]): Map<number, GoalNode> {
+  const out = new Map<number, GoalNode>();
+  const walk = (n: GoalNode) => { out.set(n.id, n); n.children.forEach(walk); };
+  buildTree(goals).forEach(walk);
+  return out;
+}
+
+/**
+ * The coach's suggested promises for a week, in pick order, at most `limit`.
+ * Nearest top-level deadline first, then goals that are behind pace, then date, sort order and id.
+ */
+export function suggestCommitments(pool: Goal[], goals: Goal[], limit: number, today: string): number[] {
+  const nodes = nodesById(goals);
+  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
+  const ranked = pool
+    .filter((t) => t.horizon === "day" && isOpen(t) && !parents.has(t.id))
+    .map((t) => {
+      const chain = ancestors(goals, t.id);
+      const behind = chain.some((a) => {
+        const n = nodes.get(a.id);
+        const s = n ? pace(n, today).status : null;
+        return s === "behind" || s === "overdue";
+      });
+      return { t, deadline: chain[0]?.endDate ?? "9999-12-31", behind };
+    });
+  ranked.sort((a, b) =>
+    a.deadline.localeCompare(b.deadline) ||
+    Number(b.behind) - Number(a.behind) ||
+    a.t.endDate.localeCompare(b.t.endDate) ||
+    a.t.sortOrder - b.t.sortOrder ||
+    a.t.id - b.t.id);
+  return ranked.slice(0, Math.max(0, limit)).map((r) => r.t.id);
+}
