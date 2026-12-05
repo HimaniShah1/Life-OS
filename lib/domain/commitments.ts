@@ -2,8 +2,8 @@ import { buildTree, pace } from "./progress";
 import { ancestors, tasksFor } from "./tasks";
 import type { Goal, GoalNode, GoalStatus } from "./types";
 
-/** The first week ever: one promise a day. */
-export const FIRST_LIMIT = 7;
+/** No limit yet: the first week (and any week before there is a result to learn from) is how the limit is learned. */
+export const NO_LIMIT = 0;
 /** Keeping at least this share of promises earns a bigger week. */
 export const GROW_AT = 0.8;
 const GROWTH = 1.15;
@@ -16,15 +16,18 @@ export function score(statuses: GoalStatus[]): { committed: number; kept: number
 }
 
 /**
- * Next week's number of promises, earned from the last week that had any.
+ * Next week's number of promised goals, earned from the last week that had any. No data yet: no limit.
  * Below 80% kept: what was kept plus one. At 80% or more: grow by about 15%, at least one.
  */
 export function nextLimit(last: { committed: number; kept: number; limit: number } | null): number {
-  if (!last) return FIRST_LIMIT;
+  if (!last) return NO_LIMIT;
   if (last.committed === 0) return last.limit;
   if (last.kept / last.committed >= GROW_AT) return Math.max(last.committed + 1, Math.round(last.committed * GROWTH));
   return Math.max(1, last.kept + 1);
 }
+
+/** Whether a week with this limit has room for one more promise. */
+export const hasRoom = (limit: number, count: number) => limit === NO_LIMIT || count < limit;
 
 export const refusalMessage = (limit: number) => `You've earned ${limit} this week. Finish them to unlock more.`;
 export const autoPickMessage = (n: number) => `You didn't choose, so I picked your ${n}.`;
@@ -39,14 +42,13 @@ function nodesById(goals: Goal[]): Map<number, GoalNode> {
 }
 
 /**
- * The coach's suggested promises for a week, in pick order, at most `limit`.
+ * The coach's suggested promises for a week: open week goals, in pick order, at most `limit` (all with no limit).
  * Nearest top-level deadline first, then goals that are behind pace, then date, sort order and id.
  */
 export function suggestCommitments(pool: Goal[], goals: Goal[], limit: number, today: string): number[] {
   const nodes = nodesById(goals);
-  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
   const ranked = pool
-    .filter((t) => t.horizon === "day" && isOpen(t) && !parents.has(t.id))
+    .filter((t) => t.horizon === "week" && isOpen(t))
     .map((t) => {
       const chain = ancestors(goals, t.id);
       const behind = chain.some((a) => {
@@ -62,7 +64,7 @@ export function suggestCommitments(pool: Goal[], goals: Goal[], limit: number, t
     a.t.endDate.localeCompare(b.t.endDate) ||
     a.t.sortOrder - b.t.sortOrder ||
     a.t.id - b.t.id);
-  return ranked.slice(0, Math.max(0, limit)).map((r) => r.t.id);
+  return (limit === NO_LIMIT ? ranked : ranked.slice(0, Math.max(0, limit))).map((r) => r.t.id);
 }
 
 /** Today's tasks split into promises (shown under Today) and extras (folded under "Not this week"). */

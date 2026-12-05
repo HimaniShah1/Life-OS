@@ -22,6 +22,7 @@ import { latestReviews, storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { chooseCommitments, ensureWeek } from "@/lib/db/commitments";
 import { createGoal } from "@/lib/db/goals";
 import { completeTask } from "@/lib/db/tasks";
+import { addDays } from "@/lib/domain/dates";
 
 describe("latestReviews", () => {
   beforeEach(async () => {
@@ -30,7 +31,7 @@ describe("latestReviews", () => {
 
   async function closedWeek(monday: string, n: number, done: number) {
     const ids: number[] = [];
-    for (let i = 0; i < n; i++) ids.push((await createGoal(db, { horizon: "day", title: `t${i}`, startDate: monday, endDate: monday })).id);
+    for (let i = 0; i < n; i++) ids.push((await createGoal(db, { horizon: "week", title: `t${i}`, startDate: monday, endDate: addDays(monday, 6) })).id);
     await ensureWeek(db, monday);
     await chooseCommitments(db, monday, ids, monday);
     for (const id of ids.slice(0, done)) await completeTask(db, id, monday);
@@ -52,7 +53,7 @@ describe("latestReviews", () => {
 describe("Home reads only stored reviews", () => {
   it("has no stored week review until the review page writes one", async () => {
     for (const t of ["coach_reviews", "week_commitments", "week_plans", "goals"]) await db.prepare(`DELETE FROM ${t}`).run();
-    const id = (await createGoal(db, { horizon: "day", title: "t", startDate: "2026-11-30", endDate: "2026-11-30" })).id;
+    const id = (await createGoal(db, { horizon: "week", title: "t", startDate: "2026-11-30", endDate: "2026-12-06" })).id;
     await ensureWeek(db, "2026-11-30");
     await chooseCommitments(db, "2026-11-30", [id], "2026-11-30");
     await ensureWeek(db, "2026-12-07");

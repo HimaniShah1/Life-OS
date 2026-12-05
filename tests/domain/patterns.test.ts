@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { detectPatterns, monthFacts, weekFacts, type WeekRecord } from "@/lib/domain/patterns";
 import { goal } from "./helpers";
+import { addDays } from "@/lib/domain/dates";
 
 const TODAY = "2026-12-14";
 const week = (weekStart: string, committed: number, kept: number, over: Partial<WeekRecord> = {}): WeekRecord => ({
@@ -54,15 +55,26 @@ describe("stalled goal", () => {
 });
 
 describe("skipped routine", () => {
-  const routine = (ws: string, kept: boolean) =>
-    week(ws, 1, kept ? 1 : 0, { items: [{ goalId: 1, title: "Trek walk", recurrenceId: 7, kept }] });
-  it("fires when the same routine was missed 3 weeks running", () => {
-    const weeks = [routine("2026-12-07", false), routine("2026-11-30", false), routine("2026-11-23", false)];
-    expect(run({ weeks }).find((x) => x.key === "skipped_routine")?.text).toContain("Trek walk");
+  // Gym, 5 sessions a week (Mon–Fri), in the three weeks before TODAY. `done` sessions kept each week.
+  const gymWeeks = (done: [number, number, number]) => {
+    const starts = ["2026-12-07", "2026-11-30", "2026-11-23"];
+    const goals = starts.flatMap((ws, w) => [0, 1, 2, 3, 4].map((d) => {
+      const date = addDays(ws, d);
+      const kept = d < done[w];
+      return goal({ id: w * 10 + d + 1, horizon: "day", title: "Gym", recurrenceId: 7, startDate: date, endDate: date, status: kept ? "completed" : "skipped", current: kept ? 1 : 0 });
+    }));
+    return { goals, weeks: starts.map((ws) => week(ws, 0, 0)) };
+  };
+  it("fires when a routine kept under half its sessions 3 weeks running", () => {
+    const f = run(gymWeeks([2, 1, 0])).find((x) => x.key === "skipped_routine");
+    expect(f?.text).toBe("Gym: under half its sessions kept, 3 weeks running.");
   });
-  it("stays quiet when one of the 3 was kept", () => {
-    const weeks = [routine("2026-12-07", false), routine("2026-11-30", true), routine("2026-11-23", false)];
-    expect(keys(run({ weeks }))).not.toContain("skipped_routine");
+  it("stays quiet when one of the 3 weeks kept at least half", () => {
+    expect(keys(run(gymWeeks([2, 3, 0])))).not.toContain("skipped_routine");
+  });
+  it("needs 3 closed weeks", () => {
+    const { goals, weeks } = gymWeeks([0, 0, 0]);
+    expect(keys(run({ goals, weeks: weeks.slice(0, 2) }))).not.toContain("skipped_routine");
   });
 });
 

@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { nextLimit, refusalMessage, suggestCommitments } from "@/lib/domain/commitments";
+import { hasRoom, nextLimit, refusalMessage, suggestCommitments } from "@/lib/domain/commitments";
 import { addDays, weekEnd, weekStart } from "@/lib/domain/dates";
 import { ValidationError } from "./errors";
 import { listGoals } from "./goals";
@@ -105,11 +105,10 @@ export async function upcomingLimit(db: D1Database, ws: string): Promise<number>
   return nextLimit({ ...(await liveScore(db, prev.week_start)), limit: prev.task_limit });
 }
 
-/** Leaf day tasks due between two dates (inclusive), the pool promises are chosen from. */
+/** Weekly goals due between two dates (inclusive), the pool promises are chosen from. Routines and day tasks never are. */
 async function weekPool(db: D1Database, from: string, to: string) {
   const goals = await listGoals(db);
-  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
-  return { goals, pool: goals.filter((g) => g.horizon === "day" && !parents.has(g.id) && g.endDate >= from && g.endDate <= to) };
+  return { goals, pool: goals.filter((g) => g.horizon === "week" && g.endDate >= from && g.endDate <= to) };
 }
 
 /** A new week's dates: from the setting's week start, but never overlapping the week before it. */
@@ -166,7 +165,7 @@ async function openRow(db: D1Database, ws: string): Promise<PlanRow> {
 
 /**
  * Saves her choice for a week. While the pick is still provisional, open picks can be swapped; once confirmed,
- * choosing again can only add. A promise already kept or marked not done always stays. Only open tasks due
+ * choosing again can only add. A promise already kept or marked not done always stays. Only open weekly goals due
  * that week can be added, and never more than the week has earned.
  */
 export async function chooseCommitments(db: D1Database, ws: string, goalIds: number[], today: string): Promise<WeekPlan> {
@@ -189,11 +188,11 @@ export async function chooseCommitments(db: D1Database, ws: string, goalIds: num
   for (const id of wanted) {
     if (had.has(id)) continue;
     const g = inWeek.get(id);
-    if (!g || !isOpenStatus(g.status)) throw new ValidationError("Only open tasks due that week can be promised.");
+    if (!g || !isOpenStatus(g.status)) throw new ValidationError("Only an open weekly goal for that week can be promised.");
   }
   const keep = new Set<number>([...locked.map((e) => e.goal_id).filter((id): id is number => id != null), ...wanted]);
   const orphans = locked.filter((e) => e.goal_id == null).length; // a promise whose task was deleted still counts
-  if (keep.size + orphans > row.task_limit) throw new ValidationError(refusalMessage(row.task_limit));
+  if (!hasRoom(row.task_limit, keep.size + orphans - 1)) throw new ValidationError(refusalMessage(row.task_limit));
 
   const removed = existing.filter((e) => e.goal_id != null && !keep.has(e.goal_id)).map((e) => e.goal_id!);
   const added = wanted.filter((id) => !had.has(id));
@@ -209,18 +208,18 @@ export async function chooseCommitments(db: D1Database, ws: string, goalIds: num
 export async function promise(db: D1Database, goalId: number, today: string): Promise<WeekPlan> {
   await ensureWeek(db, today);
   const g = await db.prepare("SELECT horizon, end_date, title, status FROM goals WHERE id = ?").bind(goalId).first<{ horizon: string; end_date: string; title: string; status: string }>();
-  if (!g || g.horizon !== "day") throw new ValidationError("Only a day task can be a promise.");
+  if (!g || g.horizon !== "week") throw new ValidationError("Only a weekly goal can be a promise.");
   const found = await rowContaining(db, g.end_date);
   if (!found) throw new ValidationError("That week has not been opened yet.");
   const row = await openRow(db, found.week_start);
   const had = await db.prepare("SELECT 1 AS x FROM week_commitments WHERE week_start = ? AND goal_id = ?").bind(row.week_start, goalId).first();
   if (!had) {
-    if (!isOpenStatus(g.status)) throw new ValidationError("Only an open task can be a promise.");
+    if (!isOpenStatus(g.status)) throw new ValidationError("Only an open weekly goal can be promised.");
     // Insert only while there is room, in one statement, so two taps at once can't go over the limit.
     const r = await db
       .prepare(
         `INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title)
-         SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM week_commitments WHERE week_start = ?1) < ?4`,
+         SELECT ?1, ?2, ?3 WHERE ?4 = 0 OR (SELECT COUNT(*) FROM week_commitments WHERE week_start = ?1) < ?4`,
       )
       .bind(row.week_start, goalId, g.title, row.task_limit)
       .run();
@@ -229,16 +228,15 @@ export async function promise(db: D1Database, goalId: number, today: string): Pr
   return toPlan((await planRow(db, row.week_start))!);
 }
 
-/** Every promise due today that is still open becomes "not done". On the week's last day the week closes. */
+/** The evening check-in: every routine session due today that is still open becomes "not done". On the week's last day the week closes. */
 export async function closeToday(db: D1Database, today: string): Promise<{ skipped: number; weekClosed: boolean }> {
   const row = await rowContaining(db, today);
   if (!row || row.closed_at) return { skipped: 0, weekClosed: false };
   const { results } = await db
     .prepare(
-      `SELECT g.id FROM week_commitments c JOIN goals g ON g.id = c.goal_id
-       WHERE c.week_start = ? AND g.end_date = ? AND g.status IN ('planned','in_progress')`,
+      `SELECT id FROM goals WHERE horizon = 'day' AND recurrence_id IS NOT NULL AND end_date = ? AND status IN ('planned','in_progress')`,
     )
-    .bind(row.week_start, today)
+    .bind(today)
     .all<{ id: number }>();
   for (const r of results) await skipTask(db, r.id, today);
   const weekClosed = today === row.week_end;

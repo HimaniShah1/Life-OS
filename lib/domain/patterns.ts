@@ -1,4 +1,4 @@
-import { daysBetween, monthRange } from "./dates";
+import { addDays, daysBetween, monthRange } from "./dates";
 import { buildTree, pace } from "./progress";
 import type { Goal, GoalNode } from "./types";
 
@@ -102,15 +102,20 @@ export function detectPatterns({ goals, weeks, today, lastCheckIn }: PatternInpu
     facts.push({ key: "open_fronts", text: `${tops.length} goals open at once, ${low} of them under ${pct(OPEN_FRONTS_LOW)}.`, order: `Pause all but your top ${OPEN_FRONTS_MAX} goals.`, numbers: { open: tops.length, low } });
   }
 
-  // Skipped routine: the same recurring promise not kept in each of the last few closed weeks.
+  // Skipped routine: a routine (gym, tennis) that kept under half its sessions in each of the last few closed weeks.
   const recent = weeks.slice(0, ROUTINE_WEEKS);
   if (recent.length === ROUTINE_WEEKS) {
-    const routineIds = new Set(recent[0].items.map((i) => i.recurrenceId).filter((id): id is number => id != null));
+    const sessions = goals.filter((g) => g.horizon === "day" && g.recurrenceId != null);
+    const inWeek = (rid: number, ws: string) => sessions.filter((g) => g.recurrenceId === rid && g.endDate >= ws && g.endDate <= addDays(ws, 6));
+    const routineIds = new Set(sessions.map((g) => g.recurrenceId!));
     for (const rid of routineIds) {
-      const missedAll = recent.every((w) => { const its = w.items.filter((i) => i.recurrenceId === rid); return its.length > 0 && its.every((i) => !i.kept); });
+      const missedAll = recent.every((w) => {
+        const its = inWeek(rid, w.weekStart);
+        return its.length > 0 && its.filter((g) => g.status === "completed").length < its.length / 2;
+      });
       if (!missedAll) continue;
-      const title = recent[0].items.find((i) => i.recurrenceId === rid)!.title;
-      facts.push({ key: "skipped_routine", text: `${title} was missed ${ROUTINE_WEEKS} weeks running.`, order: `Move ${title} to a different time or make it smaller. Don't skip it a fourth time.`, numbers: { recurrenceId: rid, weeks: ROUTINE_WEEKS } });
+      const title = sessions.find((g) => g.recurrenceId === rid)!.title;
+      facts.push({ key: "skipped_routine", text: `${title}: under half its sessions kept, ${ROUTINE_WEEKS} weeks running.`, order: `Move ${title} to a different time or make it smaller. Don't let it slip a fourth week.`, numbers: { recurrenceId: rid, weeks: ROUTINE_WEEKS } });
     }
   }
 
