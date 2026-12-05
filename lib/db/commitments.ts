@@ -3,10 +3,12 @@ import { nextLimit, refusalMessage, suggestCommitments } from "@/lib/domain/comm
 import { addDays, weekEnd, weekStart } from "@/lib/domain/dates";
 import { ValidationError } from "./errors";
 import { listGoals } from "./goals";
+import { raiseNextLimit } from "./keeps";
 import { skipTask } from "./tasks";
 
 export interface WeekPlan {
   weekStart: string;
+  weekEnd: string;
   limit: number;
   committed: number;
   kept: number;
@@ -17,14 +19,21 @@ export interface WeekPlan {
 export interface Commitment { id: number; weekStart: string; goalId: number | null; title: string }
 export interface ClosedItem extends Commitment { kept: boolean; recurrenceId: number | null }
 
-interface PlanRow { week_start: string; task_limit: number; committed: number; kept: number; provisional: number; auto_picked: number; opened_on: string; closed_at: string | null }
+interface PlanRow { week_start: string; week_end: string; task_limit: number; committed: number; kept: number; provisional: number; auto_picked: number; opened_on: string; closed_at: string | null }
 const toPlan = (r: PlanRow): WeekPlan => ({
-  weekStart: r.week_start, limit: r.task_limit, committed: r.committed, kept: r.kept,
+  weekStart: r.week_start, weekEnd: r.week_end, limit: r.task_limit, committed: r.committed, kept: r.kept,
   provisional: r.provisional === 1, autoPicked: r.auto_picked === 1, closedAt: r.closed_at,
 });
 
+const isOpenStatus = (s: string | null | undefined) => s === "planned" || s === "in_progress";
+
 async function planRow(db: D1Database, ws: string) {
   return db.prepare("SELECT * FROM week_plans WHERE week_start = ?").bind(ws).first<PlanRow>();
+}
+
+/** The week whose days include `day`, whatever the week-start setting is now. */
+async function rowContaining(db: D1Database, day: string) {
+  return db.prepare("SELECT * FROM week_plans WHERE week_start <= ?1 AND week_end >= ?1 ORDER BY week_start DESC LIMIT 1").bind(day).first<PlanRow>();
 }
 
 export async function getWeekPlan(db: D1Database, ws: string): Promise<WeekPlan | null> {
@@ -52,20 +61,32 @@ async function liveScore(db: D1Database, ws: string): Promise<{ committed: numbe
   return { committed: r?.committed ?? 0, kept: r?.kept ?? 0 };
 }
 
-/** Freezes a week: each promise's result, the totals and the close time. Safe to repeat. */
-async function closeWeek(db: D1Database, ws: string): Promise<void> {
-  const s = await liveScore(db, ws);
+/**
+ * Freezes a week. A promise is kept only if its task is completed and was ticked (by the client's date) on or
+ * before the week's last day: a late tick doesn't count; an offline tick that arrives late does (creditLateKeep).
+ * Then the week after it gets any bigger limit this week earned. Safe to repeat.
+ */
+async function closeWeek(db: D1Database, row: PlanRow): Promise<void> {
   await db.batch([
     db.prepare(
-      `UPDATE week_commitments SET kept = COALESCE((SELECT CASE WHEN status = 'completed' THEN 1 ELSE 0 END FROM goals WHERE goals.id = week_commitments.goal_id), 0)
-       WHERE week_start = ?`,
-    ).bind(ws),
-    db.prepare("UPDATE week_plans SET committed = ?, kept = ?, provisional = 0, closed_at = datetime('now') WHERE week_start = ? AND closed_at IS NULL")
-      .bind(s.committed, s.kept, ws),
+      `UPDATE week_commitments SET kept = CASE WHEN
+         EXISTS (SELECT 1 FROM goals g WHERE g.id = week_commitments.goal_id AND g.status = 'completed')
+         AND EXISTS (SELECT 1 FROM activity_events e WHERE e.goal_id = week_commitments.goal_id AND e.kind = 'completed' AND e.day <= ?1)
+       THEN 1 ELSE 0 END
+       WHERE week_start = ?2`,
+    ).bind(row.week_end, row.week_start),
+    db.prepare(
+      `UPDATE week_plans SET
+         committed = (SELECT COUNT(*) FROM week_commitments WHERE week_start = ?1),
+         kept = (SELECT COUNT(*) FROM week_commitments WHERE week_start = ?1 AND kept = 1),
+         provisional = 0, closed_at = datetime('now')
+       WHERE week_start = ?1 AND closed_at IS NULL`,
+    ).bind(row.week_start),
   ]);
+  await raiseNextLimit(db, row.week_start);
 }
 
-/** The limit a new week earns: from the last closed week that had promises, or the first-week limit. */
+/** The limit a new week earns: from the last closed week before it that had promises, or the first-week limit. */
 async function earnedLimit(db: D1Database, before: string): Promise<number> {
   const last = await db
     .prepare("SELECT committed, kept, task_limit FROM week_plans WHERE closed_at IS NOT NULL AND committed > 0 AND week_start < ? ORDER BY week_start DESC LIMIT 1")
@@ -78,56 +99,62 @@ async function earnedLimit(db: D1Database, before: string): Promise<number> {
 export async function upcomingLimit(db: D1Database, ws: string): Promise<number> {
   const row = await planRow(db, ws);
   if (row) return row.task_limit;
-  const prev = await planRow(db, addDays(ws, -7));
+  const prev = await db.prepare("SELECT * FROM week_plans WHERE week_end < ? ORDER BY week_start DESC LIMIT 1").bind(ws).first<PlanRow>();
   if (!prev) return earnedLimit(db, ws);
   if (prev.closed_at) return nextLimit({ committed: prev.committed, kept: prev.kept, limit: prev.task_limit });
   return nextLimit({ ...(await liveScore(db, prev.week_start)), limit: prev.task_limit });
 }
 
-/** Day tasks due in a week, the pool promises are chosen from. */
-async function weekPool(db: D1Database, ws: string) {
+/** Leaf day tasks due between two dates (inclusive), the pool promises are chosen from. */
+async function weekPool(db: D1Database, from: string, to: string) {
   const goals = await listGoals(db);
-  const end = weekEnd(ws);
-  return { goals, pool: goals.filter((g) => g.horizon === "day" && g.endDate >= ws && g.endDate <= end) };
+  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
+  return { goals, pool: goals.filter((g) => g.horizon === "day" && !parents.has(g.id) && g.endDate >= from && g.endDate <= to) };
+}
+
+/** A new week's dates: from the setting's week start, but never overlapping the week before it. */
+async function newWeekRange(db: D1Database, day: string): Promise<{ start: string; end: string }> {
+  let start = weekStart(day);
+  const end = weekEnd(day);
+  const prev = await db.prepare("SELECT MAX(week_end) AS e FROM week_plans WHERE week_start < ?").bind(end).first<{ e: string | null }>();
+  if (prev?.e && prev.e >= start) start = addDays(prev.e, 1);
+  return { start, end };
 }
 
 /**
- * Opens and closes weeks lazily. Closes every past open week, locks the coach's pick once the day it was made
- * has passed, and opens the current week with its earned limit and a provisional pick. Safe to call from two
- * devices at once.
+ * Opens and closes weeks lazily. Closes every open week that has ended, locks the coach's pick once the day it
+ * was made has passed, and opens the current week with its earned limit and a provisional pick. Safe to call
+ * from two devices at once, and after the week-start setting changes.
  */
 export async function ensureWeek(db: D1Database, today: string): Promise<WeekPlan> {
-  const ws = weekStart(today);
-  const { results: open } = await db
-    .prepare("SELECT week_start FROM week_plans WHERE closed_at IS NULL AND week_start < ?")
-    .bind(ws)
-    .all<{ week_start: string }>();
-  for (const r of open) await closeWeek(db, r.week_start);
+  const { results: ended } = await db.prepare("SELECT * FROM week_plans WHERE closed_at IS NULL AND week_end < ? ORDER BY week_start").bind(today).all<PlanRow>();
+  for (const r of ended) await closeWeek(db, r);
 
-  const existing = await planRow(db, ws);
+  const existing = await rowContaining(db, today);
   if (existing) {
     if (existing.provisional === 1 && existing.closed_at == null && today > existing.opened_on) {
-      await db.prepare("UPDATE week_plans SET provisional = 0, auto_picked = 1 WHERE week_start = ? AND provisional = 1").bind(ws).run();
-      return toPlan((await planRow(db, ws))!);
+      await db.prepare("UPDATE week_plans SET provisional = 0, auto_picked = 1 WHERE week_start = ? AND provisional = 1").bind(existing.week_start).run();
+      return toPlan((await planRow(db, existing.week_start))!);
     }
     return toPlan(existing);
   }
 
-  const limit = await earnedLimit(db, ws);
-  const made = await db
-    .prepare("INSERT OR IGNORE INTO week_plans (week_start, task_limit, provisional, opened_on) VALUES (?, ?, 1, ?)")
-    .bind(ws, limit, today)
-    .run();
-  if (made.meta.changes > 0) {
-    const { goals, pool } = await weekPool(db, ws);
-    const byId = new Map(goals.map((g) => [g.id, g]));
-    const picks = suggestCommitments(pool, goals, limit, today);
-    if (picks.length) {
-      await db.batch(picks.map((id) =>
-        db.prepare("INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title) VALUES (?, ?, ?)").bind(ws, id, byId.get(id)!.title)));
-    }
-  }
-  return toPlan((await planRow(db, ws))!);
+  const { start, end } = await newWeekRange(db, today);
+  const limit = await earnedLimit(db, start);
+  const { goals, pool } = await weekPool(db, start, end);
+  const byId = new Map(goals.map((g) => [g.id, g]));
+  const picks = suggestCommitments(pool, goals, limit, today);
+  // The row and its provisional pick go in one batch, and the pick only lands while the row is still
+  // provisional, so a choice saved at the same moment is never overwritten.
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO week_plans (week_start, week_end, task_limit, provisional, opened_on) VALUES (?, ?, ?, 1, ?)").bind(start, end, limit, today),
+    ...picks.map((id) =>
+      db.prepare(
+        `INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title)
+         SELECT ?1, ?2, ?3 WHERE (SELECT provisional FROM week_plans WHERE week_start = ?1) = 1`,
+      ).bind(start, id, byId.get(id)!.title)),
+  ]);
+  return toPlan((await planRow(db, start))!);
 }
 
 async function openRow(db: D1Database, ws: string): Promise<PlanRow> {
@@ -137,55 +164,85 @@ async function openRow(db: D1Database, ws: string): Promise<PlanRow> {
   return row;
 }
 
-/** Saves her choice for a week, replacing whatever was there. Refuses more than the week has earned. */
+/**
+ * Saves her choice for a week. While the pick is still provisional, open picks can be swapped; once confirmed,
+ * choosing again can only add. A promise already kept or marked not done always stays. Only open tasks due
+ * that week can be added, and never more than the week has earned.
+ */
 export async function chooseCommitments(db: D1Database, ws: string, goalIds: number[], today: string): Promise<WeekPlan> {
   if (ws > weekStart(today) && !(await planRow(db, ws))) {
+    // Choosing next week from the review, before it starts.
     const limit = await upcomingLimit(db, ws);
-    await db.prepare("INSERT OR IGNORE INTO week_plans (week_start, task_limit, provisional, opened_on) VALUES (?, ?, 0, ?)").bind(ws, limit, today).run();
+    await db.prepare("INSERT OR IGNORE INTO week_plans (week_start, week_end, task_limit, provisional, opened_on) VALUES (?, ?, ?, 0, ?)").bind(ws, weekEnd(ws), limit, today).run();
   }
   const row = await openRow(db, ws);
-  const ids = [...new Set(goalIds)];
-  if (ids.length > row.task_limit) throw new ValidationError(refusalMessage(row.task_limit));
-  const { pool } = await weekPool(db, ws);
+  const { results: existing } = await db
+    .prepare("SELECT c.goal_id, g.status FROM week_commitments c LEFT JOIN goals g ON g.id = c.goal_id WHERE c.week_start = ?")
+    .bind(ws)
+    .all<{ goal_id: number | null; status: string | null }>();
+  const had = new Set(existing.map((e) => e.goal_id));
+  const locked = existing.filter((e) => row.provisional === 0 || !isOpenStatus(e.status));
+
+  const { pool } = await weekPool(db, row.week_start, row.week_end);
   const inWeek = new Map(pool.map((g) => [g.id, g]));
-  for (const id of ids) if (!inWeek.has(id)) throw new ValidationError("Only tasks due that week can be promised.");
+  const wanted = [...new Set(goalIds)];
+  for (const id of wanted) {
+    if (had.has(id)) continue;
+    const g = inWeek.get(id);
+    if (!g || !isOpenStatus(g.status)) throw new ValidationError("Only open tasks due that week can be promised.");
+  }
+  const keep = new Set<number>([...locked.map((e) => e.goal_id).filter((id): id is number => id != null), ...wanted]);
+  const orphans = locked.filter((e) => e.goal_id == null).length; // a promise whose task was deleted still counts
+  if (keep.size + orphans > row.task_limit) throw new ValidationError(refusalMessage(row.task_limit));
+
+  const removed = existing.filter((e) => e.goal_id != null && !keep.has(e.goal_id)).map((e) => e.goal_id!);
+  const added = wanted.filter((id) => !had.has(id));
   await db.batch([
-    db.prepare("DELETE FROM week_commitments WHERE week_start = ?").bind(ws),
-    ...ids.map((id) => db.prepare("INSERT INTO week_commitments (week_start, goal_id, title) VALUES (?, ?, ?)").bind(ws, id, inWeek.get(id)!.title)),
+    ...removed.map((id) => db.prepare("DELETE FROM week_commitments WHERE week_start = ? AND goal_id = ?").bind(ws, id)),
+    ...added.map((id) => db.prepare("INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title) VALUES (?, ?, ?)").bind(ws, id, inWeek.get(id)!.title)),
     db.prepare("UPDATE week_plans SET provisional = 0, auto_picked = 0 WHERE week_start = ?").bind(ws),
   ]);
   return toPlan((await planRow(db, ws))!);
 }
 
-/** Makes one more task a promise for its week, if the week has room. */
+/** Makes one more open task a promise for its week, if the week has room. Safe to repeat. */
 export async function promise(db: D1Database, goalId: number, today: string): Promise<WeekPlan> {
   await ensureWeek(db, today);
-  const g = await db.prepare("SELECT horizon, end_date, title FROM goals WHERE id = ?").bind(goalId).first<{ horizon: string; end_date: string; title: string }>();
+  const g = await db.prepare("SELECT horizon, end_date, title, status FROM goals WHERE id = ?").bind(goalId).first<{ horizon: string; end_date: string; title: string; status: string }>();
   if (!g || g.horizon !== "day") throw new ValidationError("Only a day task can be a promise.");
-  const ws = weekStart(g.end_date);
-  const row = await openRow(db, ws);
-  const had = await db.prepare("SELECT 1 AS x FROM week_commitments WHERE week_start = ? AND goal_id = ?").bind(ws, goalId).first();
+  const found = await rowContaining(db, g.end_date);
+  if (!found) throw new ValidationError("That week has not been opened yet.");
+  const row = await openRow(db, found.week_start);
+  const had = await db.prepare("SELECT 1 AS x FROM week_commitments WHERE week_start = ? AND goal_id = ?").bind(row.week_start, goalId).first();
   if (!had) {
-    const { committed } = await liveScore(db, ws);
-    if (committed >= row.task_limit) throw new ValidationError(refusalMessage(row.task_limit));
-    await db.prepare("INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title) VALUES (?, ?, ?)").bind(ws, goalId, g.title).run();
+    if (!isOpenStatus(g.status)) throw new ValidationError("Only an open task can be a promise.");
+    // Insert only while there is room, in one statement, so two taps at once can't go over the limit.
+    const r = await db
+      .prepare(
+        `INSERT OR IGNORE INTO week_commitments (week_start, goal_id, title)
+         SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM week_commitments WHERE week_start = ?1) < ?4`,
+      )
+      .bind(row.week_start, goalId, g.title, row.task_limit)
+      .run();
+    if (r.meta.changes === 0) throw new ValidationError(refusalMessage(row.task_limit));
   }
-  return toPlan((await planRow(db, ws))!);
+  return toPlan((await planRow(db, row.week_start))!);
 }
 
 /** Every promise due today that is still open becomes "not done". On the week's last day the week closes. */
 export async function closeToday(db: D1Database, today: string): Promise<{ skipped: number; weekClosed: boolean }> {
-  const ws = weekStart(today);
+  const row = await rowContaining(db, today);
+  if (!row || row.closed_at) return { skipped: 0, weekClosed: false };
   const { results } = await db
     .prepare(
       `SELECT g.id FROM week_commitments c JOIN goals g ON g.id = c.goal_id
        WHERE c.week_start = ? AND g.end_date = ? AND g.status IN ('planned','in_progress')`,
     )
-    .bind(ws, today)
+    .bind(row.week_start, today)
     .all<{ id: number }>();
   for (const r of results) await skipTask(db, r.id, today);
-  const weekClosed = today === weekEnd(ws) && (await planRow(db, ws)) != null;
-  if (weekClosed) await closeWeek(db, ws);
+  const weekClosed = today === row.week_end;
+  if (weekClosed) await closeWeek(db, row);
   return { skipped: results.length, weekClosed };
 }
 
@@ -214,4 +271,3 @@ export async function listClosedWeeks(db: D1Database): Promise<(WeekPlan & { ite
       .map((i) => ({ id: i.id, weekStart: i.week_start, goalId: i.goal_id, title: i.title, kept: i.kept === 1, recurrenceId: i.recurrence_id })),
   }));
 }
-

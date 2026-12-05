@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGoal } from "@/lib/db/goals";
-import { carryTask, completeTask, dropTask, updateGoalTracked } from "@/lib/db/tasks";
+import { carryTask, completeTask, dropTask, skipTask, updateGoalTracked } from "@/lib/db/tasks";
+import { createRule, endRule, generateInstances } from "@/lib/db/recurrence";
 import { assertUnlocked } from "@/lib/db/locks";
 import { chooseCommitments, closeToday, ensureWeek, getWeekPlan, listClosedWeeks, listCommitments, promise } from "@/lib/db/commitments";
 import { setWeekStartsOn, weekStart } from "@/lib/domain/dates";
@@ -22,6 +23,7 @@ async function pastWeek(monday: string, n: number, done: number) {
 }
 
 beforeEach(async () => {
+  await db.prepare("DELETE FROM recurrence_rules").run();
   await db.prepare("DELETE FROM week_commitments").run();
   await db.prepare("DELETE FROM week_plans").run();
   await db.prepare("DELETE FROM goals").run();
@@ -73,10 +75,23 @@ describe("ensureWeek", () => {
     expect(w.items.map((i) => i.kept).sort()).toEqual([false, true]);
   });
 
-  it("opens under a new key after the week-start setting changes", async () => {
-    await ensureWeek(db, "2026-12-09");
+  it("keeps the open week when the start day moves later (Sunday to Monday)", async () => {
     setWeekStartsOn(0);
-    await expect(ensureWeek(db, "2026-12-10")).resolves.toMatchObject({ weekStart: weekStart("2026-12-10") });
+    await ensureWeek(db, "2026-12-08"); // week of Sun 6 Dec
+    setWeekStartsOn(1);
+    const w = await ensureWeek(db, "2026-12-09");
+    expect(w).toMatchObject({ weekStart: "2026-12-06", closedAt: null });
+    const n = await db.prepare("SELECT COUNT(*) AS c FROM week_plans").first<{ c: number }>();
+    expect(n!.c).toBe(1);
+  });
+
+  it("doesn't open a second overlapping week when the start day moves earlier (Monday to Sunday)", async () => {
+    await ensureWeek(db, "2026-12-09"); // week of Mon 7 Dec
+    setWeekStartsOn(0);
+    expect(await ensureWeek(db, "2026-12-10")).toMatchObject({ weekStart: "2026-12-07" });
+    const n = await db.prepare("SELECT COUNT(*) AS c FROM week_plans").first<{ c: number }>();
+    expect(n!.c).toBe(1);
+    expect(weekStart("2026-12-10")).toBe("2026-12-06");
   });
 });
 
@@ -173,5 +188,85 @@ describe("locks", () => {
     const t = await promised();
     await ensureWeek(db, "2026-12-14");
     await expect(assertUnlocked(db, t.id, "delete")).resolves.toBeUndefined();
+  });
+});
+
+describe("final review fixes", () => {
+  async function confirmed(dates: string[]) {
+    const ids: number[] = [];
+    for (const d of dates) ids.push((await dayTask(d)).id);
+    await ensureWeek(db, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", ids, "2026-12-07");
+    return ids;
+  }
+  const promisedIds = async () => (await listCommitments(db, "2026-12-07")).map((c) => c.goalId).sort();
+
+  it("saving the picker again keeps promises already kept or missed", async () => {
+    const [a, b, c] = await confirmed(["2026-12-08", "2026-12-08", "2026-12-10"]);
+    await completeTask(db, a, "2026-12-08");
+    await skipTask(db, b, "2026-12-08");
+    await chooseCommitments(db, "2026-12-07", [c], "2026-12-09");
+    expect(await promisedIds()).toEqual([a, b, c].sort());
+  });
+
+  it("once confirmed, choosing again can only add", async () => {
+    const [a, b] = await confirmed(["2026-12-09", "2026-12-10"]);
+    const extra = (await dayTask("2026-12-11")).id;
+    await chooseCommitments(db, "2026-12-07", [b, extra], "2026-12-08");
+    expect(await promisedIds()).toEqual([a, b, extra].sort());
+  });
+
+  it("while provisional, open picks can be swapped but a done one stays", async () => {
+    const a = (await dayTask("2026-12-07")).id;
+    const b = (await dayTask("2026-12-08")).id;
+    const c = (await dayTask("2026-12-09")).id;
+    await ensureWeek(db, "2026-12-07"); // provisional pick: a, b, c
+    await completeTask(db, a, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", [c], "2026-12-07");
+    expect(await promisedIds()).toEqual([a, c].sort());
+  });
+
+  it("only open tasks can be promised", async () => {
+    const done = await dayTask("2026-12-08");
+    await completeTask(db, done.id, "2026-12-08");
+    await ensureWeek(db, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", [], "2026-12-07");
+    await expect(promise(db, done.id, "2026-12-08")).rejects.toThrow(/open task/);
+    await expect(chooseCommitments(db, "2026-12-07", [done.id], "2026-12-08")).rejects.toThrow(/open task/);
+  });
+
+  it("a promise ticked after its week ended doesn't count", async () => {
+    const [a] = await confirmed(["2026-12-08"]);
+    await completeTask(db, a, "2026-12-15");
+    await ensureWeek(db, "2026-12-15");
+    expect(await getWeekPlan(db, "2026-12-07")).toMatchObject({ committed: 1, kept: 0 });
+  });
+
+  it("a tick made inside the week that syncs after the week closed still counts", async () => {
+    const [a] = await confirmed(["2026-12-13"]);
+    await ensureWeek(db, "2026-12-14"); // closes with kept 0
+    await completeTask(db, a, "2026-12-13"); // the queued Sunday tick arrives on Monday
+    expect(await getWeekPlan(db, "2026-12-07")).toMatchObject({ committed: 1, kept: 1 });
+    const [w] = await listClosedWeeks(db);
+    expect(w.items[0].kept).toBe(true);
+  });
+
+  it("closing a week raises next week's limit if more was kept after choosing early", async () => {
+    const ids = await confirmed(["2026-12-08", "2026-12-08", "2026-12-09", "2026-12-09", "2026-12-12", "2026-12-13", "2026-12-13"]);
+    for (const id of ids.slice(0, 4)) await completeTask(db, id, "2026-12-12");
+    const n = (await dayTask("2026-12-15")).id;
+    expect((await chooseCommitments(db, "2026-12-14", [n], "2026-12-12")).limit).toBe(5);
+    for (const id of ids.slice(4)) await completeTask(db, id, "2026-12-13");
+    expect((await ensureWeek(db, "2026-12-14")).limit).toBe(8);
+  });
+
+  it("ending a routine keeps the tasks already promised", async () => {
+    const rule = await createRule(db, { title: "Trek walk", frequency: "daily", weekdays: [], startDate: "2026-12-07", estMinutes: 30 } as never);
+    await generateInstances(db, "2026-12-07", "2026-12-13");
+    const fri = await db.prepare("SELECT id FROM goals WHERE recurrence_id = ? AND start_date = '2026-12-11'").bind(rule.id).first<{ id: number }>();
+    await ensureWeek(db, "2026-12-07");
+    await chooseCommitments(db, "2026-12-07", [fri!.id], "2026-12-07");
+    await endRule(db, rule.id, "2026-12-08");
+    expect(await db.prepare("SELECT id FROM goals WHERE id = ?").bind(fri!.id).first()).not.toBeNull();
   });
 });

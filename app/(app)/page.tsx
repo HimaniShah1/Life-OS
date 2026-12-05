@@ -17,7 +17,7 @@ import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
 import { ensureWeek, getWeekPlan, listCommitments } from "@/lib/db/commitments";
-import { latestReviews } from "@/lib/server/coach";
+import { storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
@@ -25,7 +25,7 @@ import { getXpSummary } from "@/lib/db/xp";
 import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
 import { recommendNow } from "@/lib/planning/now";
 import { autoPickMessage, checkInFor, weekLine } from "@/lib/domain/commitments";
-import { addDays, weekEnd, weekStart } from "@/lib/domain/dates";
+import { addDays, weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
@@ -43,8 +43,8 @@ export default async function Home() {
   const plan = await ensureWeek(db, today); // closes past weeks and opens this one with its earned limit
   const [goals, settings, hero, xp, areas, allAreas, commitments] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas(), listCommitments(db, plan.weekStart)]);
   const tasks = tasksFor(goals, today);
-  // The coach's last weekly verdict stays on Home until the week after it has been chosen.
-  const { week: coach } = await latestReviews(db, today);
+  // The coach's last weekly verdict (written when the review page opens) stays on Home until the week after it is chosen.
+  const coach = await storedLatestWeekReview(db);
   const coachNext = coach ? await getWeekPlan(db, addDays(coach.periodStart, 7)) : null;
   const showCoach = coach != null && (!coachNext || coachNext.provisional || coachNext.autoPicked);
   const promisedIds = commitments.map((c) => c.goalId);
@@ -53,7 +53,7 @@ export default async function Home() {
   const openPromises = promises.filter((t) => !isDone(t) && t.status !== "skipped");
   const asItem = (t: (typeof tasks)[number]) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t), skipped: t.status === "skipped" });
   const showPicker = plan.provisional && plan.closedAt == null;
-  const weekEndDay = weekEnd(plan.weekStart);
+  const weekEndDay = plan.weekEnd;
   const pickPool = showPicker
     ? goals
         .filter((g) => g.horizon === "day" && g.endDate >= plan.weekStart && g.endDate <= weekEndDay && (g.status === "planned" || g.status === "in_progress") && !goals.some((c) => c.parentId === g.id))

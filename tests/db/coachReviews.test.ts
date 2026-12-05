@@ -18,7 +18,7 @@ describe("coach reviews", () => {
   });
 });
 
-import { latestReviews } from "@/lib/db/coachReviews";
+import { latestReviews, storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { chooseCommitments, ensureWeek } from "@/lib/db/commitments";
 import { createGoal } from "@/lib/db/goals";
 import { completeTask } from "@/lib/db/tasks";
@@ -46,5 +46,18 @@ describe("latestReviews", () => {
     const r = await latestReviews(db, "2026-12-08", undefined);
     expect(r.week).toMatchObject({ kind: "week", periodStart: "2026-11-30", headline: "Week of 30 Nov. Kept 1 of 4." });
     expect(r.month).toMatchObject({ kind: "month", periodStart: "2026-11-01", headline: "November. Kept 1 of 4." });
+  });
+});
+
+describe("Home reads only stored reviews", () => {
+  it("has no stored week review until the review page writes one", async () => {
+    for (const t of ["coach_reviews", "week_commitments", "week_plans", "goals"]) await db.prepare(`DELETE FROM ${t}`).run();
+    const id = (await createGoal(db, { horizon: "day", title: "t", startDate: "2026-11-30", endDate: "2026-11-30" })).id;
+    await ensureWeek(db, "2026-11-30");
+    await chooseCommitments(db, "2026-11-30", [id], "2026-11-30");
+    await ensureWeek(db, "2026-12-07");
+    expect(await storedLatestWeekReview(db)).toBeNull();
+    await latestReviews(db, "2026-12-07", undefined);
+    expect(await storedLatestWeekReview(db)).toMatchObject({ periodStart: "2026-11-30" });
   });
 });

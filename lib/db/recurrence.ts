@@ -70,7 +70,14 @@ export async function endRule(db: D1Database, id: number, today: string): Promis
   const res = await db.prepare("UPDATE recurrence_rules SET active = 0, end_date = MIN(COALESCE(end_date, ?1), ?1), updated_at = datetime('now') WHERE id = ?2").bind(today, id).run();
   if (res.meta.changes === 0) throw new NotFoundError("rule not found");
   // Future instances nobody has touched are removed. Done, started or edited ones are kept.
-  await db.prepare("DELETE FROM goals WHERE recurrence_id = ? AND start_date > ? AND status = 'planned' AND current = 0 AND actual_minutes = 0").bind(id, today).run();
+  // A task promised in a week that is still open stays: a promise can't be deleted.
+  await db
+    .prepare(
+      `DELETE FROM goals WHERE recurrence_id = ? AND start_date > ? AND status = 'planned' AND current = 0 AND actual_minutes = 0
+       AND id NOT IN (SELECT c.goal_id FROM week_commitments c JOIN week_plans p ON p.week_start = c.week_start WHERE p.closed_at IS NULL AND c.goal_id IS NOT NULL)`,
+    )
+    .bind(id, today)
+    .run();
 }
 
 /** How far ahead tasks are made. Short on purpose: a rule can be edited without a pile of stale rows. */

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { templateReview, writeReview } from "@/lib/coach/review";
+import { CLIENT_OPTIONS, templateReview, writeReview } from "@/lib/coach/review";
 import type { ReviewFacts } from "@/lib/domain/patterns";
 
 const facts: ReviewFacts = {
@@ -66,4 +66,8 @@ describe("writeReview", () => {
     expect((await writeReview(facts, undefined, client)).source).toBe("template");
     expect(calls).toHaveLength(0);
   });
+});
+
+describe("the call can't stall a page", () => {
+  it("times out after 15 seconds and retries at most once", () => expect(CLIENT_OPTIONS).toEqual({ timeout: 15_000, maxRetries: 1 }));
 });

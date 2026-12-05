@@ -5,6 +5,7 @@ import { addDays } from "@/lib/domain/dates";
 import type { Goal, GoalStatus } from "@/lib/domain/types";
 import { logActivity } from "./activity";
 import { assertUnlocked } from "./locks";
+import { creditLateKeep } from "./keeps";
 import { NotFoundError, ValidationError } from "./errors";
 import { createGoal, getGoal, listGoals, updateGoal, type GoalPatch, type NewGoal } from "./goals";
 import { awardXP } from "./xp";
@@ -16,7 +17,10 @@ async function record(db: D1Database, before: Goal | null, after: Goal, day: str
   const was = before?.status;
   if (was === after.status) return;
   const base = { goalId: after.id, title: after.title, day };
-  if (after.status === "completed") await logActivity(db, { ...base, kind: "completed", minutes: after.estMinutes });
+  if (after.status === "completed") {
+    await logActivity(db, { ...base, kind: "completed", minutes: after.estMinutes });
+    await creditLateKeep(db, after.id, day);
+  }
   else if (was === "completed") await logActivity(db, { ...base, kind: "reopened" });
   else if (after.status === "in_progress") await logActivity(db, { ...base, kind: "started" });
   else if (after.status === "dropped") await logActivity(db, { ...base, kind: "dropped", minutes: Math.max(0, after.estMinutes - doneMinutes(after)) });

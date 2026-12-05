@@ -6,6 +6,8 @@ export interface ReviewText { headline: string; body: string; order: string }
 export type WrittenReview = ReviewText & { source: "ai" | "template" };
 
 const MODEL = "claude-opus-5-5";
+/** A review is never worth a stalled page: give up after 15 s and one retry, then the template is used. */
+export const CLIENT_OPTIONS = { timeout: 15_000, maxRetries: 1 };
 const DEFAULT_ORDER = "Keep every promise next week to earn more.";
 
 const monthName = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleString("en-IN", { month: "long", timeZone: "UTC" });
@@ -65,7 +67,7 @@ function parse(text: string): ReviewText | null {
 export async function writeReview(f: ReviewFacts, apiKey: string | undefined, client?: Anthropic): Promise<WrittenReview> {
   const fallback = (): WrittenReview => ({ ...templateReview(f), source: "template" });
   if (!apiKey) return fallback();
-  const c = client ?? new Anthropic({ apiKey });
+  const c = client ?? new Anthropic({ apiKey, ...CLIENT_OPTIONS });
   try {
     const res = await c.messages.create({
       model: MODEL,

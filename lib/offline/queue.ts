@@ -196,3 +196,8 @@ export function getQueue(): Queue {
   }
   return shared;
 }
+
+/** What the server refused during a replay, each message once, so the screen can say it instead of losing it. */
+export function droppedErrors(r: ReplayResult): string[] {
+  return [...new Set(Object.values(r.outcomes).flatMap((o) => (o.status === "dropped" ? [o.error] : [])))];
+}

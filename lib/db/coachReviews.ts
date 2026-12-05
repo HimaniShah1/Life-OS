@@ -35,6 +35,12 @@ export async function getOrCreateReview(db: D1Database, f: ReviewFacts, apiKey: 
   return (await getReviewFor(db, f.kind, f.periodStart))!;
 }
 
+/** The newest stored week review, without writing one. Home uses this so it never waits on the coach. */
+export async function storedLatestWeekReview(db: D1Database): Promise<CoachReview | null> {
+  const r = await db.prepare("SELECT * FROM coach_reviews WHERE kind = 'week' ORDER BY period_start DESC LIMIT 1").first<Row>();
+  return r ? toReview(r) : null;
+}
+
 /** Every stored review, newest period first. */
 export async function listReviews(db: D1Database): Promise<CoachReview[]> {
   const { results } = await db.prepare("SELECT * FROM coach_reviews ORDER BY period_start DESC, kind").all<Row>();

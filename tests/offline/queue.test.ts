@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createQueue, memoryStore, type QueuedOp } from "@/lib/offline/queue";
+import { createQueue, droppedErrors, memoryStore, type QueuedOp } from "@/lib/offline/queue";
 
 type Call = { url: string; method: string; opId: string; body?: string };
 const ok = () => new Response("{}", { status: 200 });
@@ -132,5 +132,16 @@ describe("promises refused on replay", () => {
     const r = await q.replay(fetchFn);
     expect(r.outcomes[id]).toEqual({ status: "dropped", error: msg });
     expect(r.pending).toBe(0);
+  });
+});
+
+describe("droppedErrors", () => {
+  it("lists what the server refused on replay, once each, so the screen can say it", async () => {
+    const msg = "You've earned 1 this week. Finish them to unlock more.";
+    const { q, fetchFn } = setup((c) => (c.opId === "ok" ? ok() : Response.json({ error: msg }, { status: 400 })));
+    await q.enqueue({ id: "ok", method: "POST", url: "/api/goals", body: {} });
+    await q.enqueue({ id: "p1", method: "POST", url: "/api/commitments", body: { goalId: 4 } });
+    await q.enqueue({ id: "p2", method: "POST", url: "/api/commitments", body: { goalId: 5 } });
+    expect(droppedErrors(await q.replay(fetchFn))).toEqual([msg]);
   });
 });
