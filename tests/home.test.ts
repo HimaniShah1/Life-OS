@@ -71,28 +71,26 @@ describe("format", () => {
   });
 });
 
-import { splitToday, weekLine } from "@/lib/domain/commitments";
+import { checkInFor, weekLine } from "@/lib/domain/commitments";
 
 describe("promises on Home", () => {
-  it("shows only promised tasks under Today and folds the rest", () => {
-    const tasks = [day(1), day(2), day(3)];
-    const { promises, extras } = splitToday(tasks, new Set([1, 3]));
-    expect(promises.map((t) => t.id)).toEqual([1, 3]);
-    expect(extras.map((t) => t.id)).toEqual([2]);
-  });
   it("reads the week line from live statuses", () => {
     const goals = [day(1, { status: "completed", current: 1 }), day(2, { status: "skipped" }), day(3), day(4, { status: "in_progress" })];
     expect(weekLine(goals, [1, 2, 3, 4, 99])).toBe("Kept 1 of 5 this week · 2 to go");
   });
 });
 
-import { checkInFor } from "@/lib/domain/commitments";
-
 describe("evening check-in list", () => {
-  it("keeps a promise marked not done on the list, but drops a not-done extra", () => {
-    const goals = [day(1), day(2, { status: "skipped" }), day(3, { status: "skipped" }), day(4, { status: "dropped" })];
-    const { promises, extras } = checkInFor(goals, "2026-11-21", new Set([1, 2, 4]));
-    expect(promises.map((t) => t.id)).toEqual([1, 2]);
-    expect(extras.map((t) => t.id)).toEqual([]);
+  it("splits today into routine sessions and other tasks", () => {
+    const goals = [day(1, { recurrenceId: 7 }), day(2), day(3, { recurrenceId: 8 })];
+    const { routines, tasks } = checkInFor(goals, "2026-11-21");
+    expect(routines.map((t) => t.id)).toEqual([1, 3]);
+    expect(tasks.map((t) => t.id)).toEqual([2]);
+  });
+  it("keeps a routine session marked not done on the list, but not a skipped one-off task", () => {
+    const goals = [day(1, { recurrenceId: 7, status: "skipped" }), day(2, { status: "skipped" }), day(3, { recurrenceId: 7, status: "dropped" })];
+    const { routines, tasks } = checkInFor(goals, "2026-11-21");
+    expect(routines.map((t) => t.id)).toEqual([1]);
+    expect(tasks).toEqual([]);
   });
 });

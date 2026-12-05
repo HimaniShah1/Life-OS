@@ -42,11 +42,10 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const canPick = nextWs > weekStart(today) || (nextPlan != null && nextPlan.closedAt == null);
   const nextLimit = canPick ? await upcomingLimit(db, nextWs) : 0;
   const nextEnd = weekEnd(nextWs);
-  const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
-  const nextPool = goals.filter((g) => g.horizon === "day" && !parents.has(g.id) && g.endDate >= nextWs && g.endDate <= nextEnd && (g.status === "planned" || g.status === "in_progress"));
+  const nextPool = goals.filter((g) => g.horizon === "week" && g.endDate >= nextWs && g.endDate <= nextEnd && (g.status === "planned" || g.status === "in_progress"));
   const chosen = new Set(nextPromised.length ? nextPromised.map((c) => c.goalId) : suggestCommitments(nextPool, goals, nextLimit, today));
   const pickItems = nextPool
-    .sort((a, b) => a.endDate.localeCompare(b.endDate) || a.sortOrder - b.sortOrder)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
     .map((g) => ({ id: g.id, title: g.title, estMinutes: g.estMinutes, date: g.endDate, checked: chosen.has(g.id) }));
 
   const cap = weekCapacity(goals, ws, settings.weeklyCapacityMinutes);
@@ -55,7 +54,11 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
   const inWeek = weekLeaves(goals, ws);
   const tracked = inWeek.reduce((s, g) => s + g.actualMinutes, 0);
   const stillOpen = inWeek.filter((g) => g.status === "planned" || g.status === "in_progress");
-  const notKept = stillOpen.filter((g) => promisedIds.has(g.id)); // a missed promise is final: no carry, no drop
+  // A promised weekly goal not finished in its week is not kept, and that is final: no carry, no drop.
+  // A closed week reads its frozen result, so a late tick doesn't turn a miss into a keep.
+  const notKept = plan?.closedAt
+    ? promisedHere.filter((c) => c.kept === false).map((c) => ({ id: c.id, title: c.title }))
+    : goals.filter((g) => promisedIds.has(g.id) && g.status !== "completed").map((g) => ({ id: g.id, title: g.title }));
   const unfinished = stillOpen.filter((g) => !promisedIds.has(g.id));
   const closed = inWeek.filter((g) => g.status === "carried_forward" || g.status === "dropped" || g.status === "skipped");
 
@@ -139,7 +142,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       )}
 
       {canPick && (
-        <WeekPicker key={nextWs} weekStart={nextWs} limit={nextLimit} capacityMinutes={settings.weeklyCapacityMinutes} pool={pickItems} heading={`Choose your ${nextLimit} for next week`} />
+        <WeekPicker key={nextWs} weekStart={nextWs} limit={nextLimit} capacityMinutes={settings.weeklyCapacityMinutes} pool={pickItems} heading={nextLimit > 0 ? `Choose your ${nextLimit} for next week` : "Choose next week's goals"} />
       )}
 
       <section className="space-y-s1">

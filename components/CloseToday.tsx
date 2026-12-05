@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { mutate } from "@/lib/mutate";
 
-/** Ends the evening check-in: every promise due today that is still open becomes "not done". */
+/** Ends the evening check-in: every routine session due today that is still open becomes "not done". */
 export default function CloseToday({ day, open }: { day: string; open: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

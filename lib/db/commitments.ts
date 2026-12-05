@@ -16,7 +16,8 @@ export interface WeekPlan {
   autoPicked: boolean;
   closedAt: string | null;
 }
-export interface Commitment { id: number; weekStart: string; goalId: number | null; title: string }
+/** `kept` is frozen when the week closes; null while it is open. */
+export interface Commitment { id: number; weekStart: string; goalId: number | null; title: string; kept?: boolean | null }
 export interface ClosedItem extends Commitment { kept: boolean; recurrenceId: number | null }
 
 interface PlanRow { week_start: string; week_end: string; task_limit: number; committed: number; kept: number; provisional: number; auto_picked: number; opened_on: string; closed_at: string | null }
@@ -43,10 +44,10 @@ export async function getWeekPlan(db: D1Database, ws: string): Promise<WeekPlan 
 
 export async function listCommitments(db: D1Database, ws: string): Promise<Commitment[]> {
   const { results } = await db
-    .prepare("SELECT id, week_start, goal_id, title FROM week_commitments WHERE week_start = ? ORDER BY id")
+    .prepare("SELECT id, week_start, goal_id, title, kept FROM week_commitments WHERE week_start = ? ORDER BY id")
     .bind(ws)
-    .all<{ id: number; week_start: string; goal_id: number | null; title: string }>();
-  return results.map((r) => ({ id: r.id, weekStart: r.week_start, goalId: r.goal_id, title: r.title }));
+    .all<{ id: number; week_start: string; goal_id: number | null; title: string; kept: number | null }>();
+  return results.map((r) => ({ id: r.id, weekStart: r.week_start, goalId: r.goal_id, title: r.title, kept: r.kept == null ? null : r.kept === 1 }));
 }
 
 /** Live score of a week's promises. A promise whose task is gone is not kept. */

@@ -67,11 +67,6 @@ export function suggestCommitments(pool: Goal[], goals: Goal[], limit: number, t
   return (limit === NO_LIMIT ? ranked : ranked.slice(0, Math.max(0, limit))).map((r) => r.t.id);
 }
 
-/** Today's tasks split into promises (shown under Today) and extras (folded under "Not this week"). */
-export function splitToday(tasks: Goal[], promised: Set<number>): { promises: Goal[]; extras: Goal[] } {
-  return { promises: tasks.filter((t) => promised.has(t.id)), extras: tasks.filter((t) => !promised.has(t.id)) };
-}
-
 /** "Kept 3 of 5 this week · 2 to go", from live statuses. A promise whose task is gone counts, but not as kept. */
 export function weekLine(goals: Goal[], promisedIds: (number | null)[]): string {
   const byId = new Map(goals.map((g) => [g.id, g]));
@@ -82,14 +77,14 @@ export function weekLine(goals: Goal[], promisedIds: (number | null)[]): string 
 }
 
 /**
- * The evening check-in for a date: promises stay listed once marked not done, so the answer is visible;
- * extras show only while open or done, like before.
+ * The evening check-in for a date: routine sessions (gym, tennis) and other tasks. A session marked not done stays
+ * listed, so the answer is visible; other tasks show only while open or done, like before.
  */
-export function checkInFor(goals: Goal[], date: string, promised: Set<number>): { promises: Goal[]; extras: Goal[] } {
+export function checkInFor(goals: Goal[], date: string): { routines: Goal[]; tasks: Goal[] } {
   const listed = tasksFor(goals, date);
   const ids = new Set(listed.map((t) => t.id));
   const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
-  const notDone = goals.filter((g) => g.horizon === "day" && g.startDate === date && g.status === "skipped" && promised.has(g.id) && !parents.has(g.id) && !ids.has(g.id));
+  const notDone = goals.filter((g) => g.horizon === "day" && g.startDate === date && g.status === "skipped" && g.recurrenceId != null && !parents.has(g.id) && !ids.has(g.id));
   const all = [...listed, ...notDone].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-  return splitToday(all, promised);
+  return { routines: all.filter((t) => t.recurrenceId != null), tasks: all.filter((t) => t.recurrenceId == null) };
 }
