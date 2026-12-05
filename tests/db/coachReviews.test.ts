@@ -41,6 +41,12 @@ describe("latestReviews", () => {
     expect(await latestReviews(db, "2026-12-09", undefined)).toEqual({ week: null, month: null });
   });
 
+  it("says nothing about a closed week with no promises (no data yet)", async () => {
+    await ensureWeek(db, "2026-11-30");
+    await ensureWeek(db, "2026-12-07"); // closes the empty week
+    expect(await latestReviews(db, "2026-12-08", undefined)).toEqual({ week: null, month: null });
+  });
+
   it("reviews the last closed week, and the last month once it has ended", async () => {
     await closedWeek("2026-11-30", 4, 1);
     await ensureWeek(db, "2026-12-07");

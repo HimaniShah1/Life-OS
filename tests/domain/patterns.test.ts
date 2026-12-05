@@ -33,6 +33,16 @@ describe("goal hopping", () => {
     expect(keys(run({ goals: [made(1, "2026-11-10"), made(2, "2026-11-12")] }))).not.toContain("goal_hopping"));
 });
 
+describe("weekly goals are promises, not projects", () => {
+  it("never count toward goal hopping, open fronts or stalled goals", () => {
+    const wk = (id: number) => goal({ id, horizon: "week", createdAt: "2026-12-05 10:00:00", startDate: "2026-11-23", endDate: "2026-12-20" });
+    const k = keys(run({ goals: [wk(1), wk(2), wk(3), wk(4), wk(5)] }));
+    expect(k).not.toContain("goal_hopping");
+    expect(k).not.toContain("open_fronts");
+    expect(k).not.toContain("stalled_goal");
+  });
+});
+
 describe("too many open fronts", () => {
   const top = (id: number, current = 0) => goal({ id, horizon: "month", target: 10, current, startDate: "2026-12-01", endDate: "2026-12-31" });
   it("fires with more than 3 open goals, most under 25%", () => {
@@ -82,6 +92,10 @@ describe("deadline at risk", () => {
   it("fires for a goal behind pace ending within 30 days", () => {
     const g = goal({ id: 1, horizon: "month", title: "Trek ready", target: 10, current: 1, startDate: "2026-11-15", endDate: "2026-12-28" });
     expect(run({ goals: [g] }).find((x) => x.key === "deadline_at_risk")).toMatchObject({ numbers: { days: 14 } });
+  });
+  it("ignores weekly goals: they are the promises, scored on Sunday", () => {
+    const g = goal({ id: 1, horizon: "week", title: "Update resume", startDate: "2026-12-07", endDate: "2026-12-13" });
+    expect(keys(run({ goals: [g], today: "2026-12-08" }))).not.toContain("deadline_at_risk");
   });
   it("stays quiet when the deadline is more than 30 days out", () => {
     const g = goal({ id: 1, horizon: "year", target: 10, current: 1, startDate: "2026-01-01", endDate: "2027-03-31" });

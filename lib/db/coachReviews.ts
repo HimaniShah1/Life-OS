@@ -65,13 +65,14 @@ async function patternInput(db: D1Database, today: string) {
  * The review for the last closed week and for the last finished month, writing either the first time it's
  * needed. Facts are only computed when a review doesn't exist yet, so a normal page load is one or two reads.
  */
+/** Weeks with no promises are skipped: with no data there is nothing honest to say. */
 export async function latestReviews(db: D1Database, today: string, apiKey: string | undefined): Promise<{ week: CoachReview | null; month: CoachReview | null }> {
-  const lastWeek = await db.prepare("SELECT week_start FROM week_plans WHERE closed_at IS NOT NULL ORDER BY week_start DESC LIMIT 1").first<{ week_start: string }>();
+  const lastWeek = await db.prepare("SELECT week_start FROM week_plans WHERE closed_at IS NOT NULL AND committed > 0 ORDER BY week_start DESC LIMIT 1").first<{ week_start: string }>();
   if (!lastWeek) return { week: null, month: null };
   const { start: monthStart } = monthRange(addDays(monthRange(today).start, -1));
   const { end: monthEnd } = monthRange(monthStart);
   const monthHasWeeks = await db
-    .prepare("SELECT 1 AS x FROM week_plans WHERE closed_at IS NOT NULL AND week_start >= ? AND week_start <= ? LIMIT 1")
+    .prepare("SELECT 1 AS x FROM week_plans WHERE closed_at IS NOT NULL AND committed > 0 AND week_start >= ? AND week_start <= ? LIMIT 1")
     .bind(monthStart, monthEnd)
     .first();
 

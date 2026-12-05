@@ -99,7 +99,7 @@ export default async function Home() {
         <div className="mx-s2 mt-s2 md:mx-0"><CoachReviewCard review={coach} /></div>
       )}
 
-      {!isNew && showPicker && (
+      {!isNew && showPicker && pickPool.length > 0 && (
         <div className="mx-s2 mt-s2 md:mx-0">
           <WeekPicker key={plan.weekStart} weekStart={plan.weekStart} limit={plan.limit} capacityMinutes={settings.weeklyCapacityMinutes} pool={pickPool} />
         </div>
@@ -111,14 +111,14 @@ export default async function Home() {
           <h2 className="text-xl">This week&apos;s promises <span className="font-sans text-sm text-muted">{openPromises.length} to finish by Sunday</span></h2>
           <p className="text-sm font-medium">{weekLine(goals, promisedIds)}</p>
           {plan.autoPicked && <p className="text-xs text-muted">{autoPickMessage(commitments.length)}</p>}
-          <TaskList key={promiseGoals.map((g) => `${g.id}:${g.status}`).join()} compact tasks={promiseGoals.map(asGoal)} empty={showPicker ? "Choose this week's goals above." : "No promises this week."} />
+          <TaskList key={`p${promiseGoals.map((g) => `${g.id}:${g.status}`).join()}`} compact tasks={promiseGoals.map(asGoal)} empty={showPicker ? "Choose this week's goals above." : "No promises this week."} />
 
           <div className="mt-s2 flex items-center justify-between gap-2">
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openRoutines.length} routine{openRoutines.length === 1 ? "" : "s"} to go</span></h2>
             <AddToggle horizon="day" label="Add a task for today" />
           </div>
-          <TaskList key={routines.map((t) => `${t.id}:${t.status}`).join()} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
-          {otherTasks.length > 0 && <TaskList key={otherTasks.map((t) => `${t.id}:${t.status}`).join()} compact tasks={otherTasks.map(asItem)} />}
+          <TaskList key={`r${routines.map((t) => `${t.id}:${t.status}`).join()}`} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
+          {otherTasks.length > 0 && <TaskList key={`t${otherTasks.map((t) => `${t.id}:${t.status}`).join()}`} compact tasks={otherTasks.map(asItem)} />}
           <PendingTasks date={today} />
           {routines.length > 0 && <div className="mt-s1"><CloseToday day={today} open={openRoutines.length} /></div>}
           <div className="mt-s1 flex flex-wrap items-center gap-x-s2 gap-y-1">

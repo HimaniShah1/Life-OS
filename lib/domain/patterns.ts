@@ -48,6 +48,8 @@ export interface PatternInput {
 
 const PRIORITY: PatternKey[] = ["absent", "deadline_at_risk", "goal_hopping", "open_fronts", "skipped_routine", "stalled_goal", "overcommitting", "trend"];
 const isOpen = (g: Goal) => g.status === "planned" || g.status === "in_progress";
+/** Projects: month and year goals. Weekly goals are the week's promises and day tasks are steps. */
+const isProject = (g: Goal) => g.horizon === "month" || g.horizon === "year";
 const day = (stamp: string | null) => (stamp ? stamp.slice(0, 10) : null);
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -67,7 +69,7 @@ function descendants(node: GoalNode): GoalNode[] {
 export function detectPatterns({ goals, weeks, today, lastCheckIn }: PatternInput): Fact[] {
   const facts: Fact[] = [];
   const nodes = flatten(goals);
-  const tops = goals.filter((g) => g.parentId == null && g.horizon !== "day" && isOpen(g)).map((g) => nodes.get(g.id)!).filter(Boolean);
+  const tops = goals.filter((g) => g.parentId == null && isProject(g) && isOpen(g)).map((g) => nodes.get(g.id)!).filter(Boolean);
 
   // Absent: whole weeks with no check-ins.
   if (lastCheckIn) {
@@ -75,8 +77,9 @@ export function detectPatterns({ goals, weeks, today, lastCheckIn }: PatternInpu
     if (gap >= 1) facts.push({ key: "absent", text: `No check-ins for ${plural(gap, "week")}.`, order: "Open the app tonight and choose this week's promises.", numbers: { weeks: gap, since: lastCheckIn } });
   }
 
-  // Deadline at risk: behind pace and ending within the window.
-  for (const g of goals.filter((x) => x.horizon !== "day" && isOpen(x))) {
+  // Deadline at risk: a longer goal behind pace and ending within the window. Weekly goals are the promises
+  // themselves, scored on Sunday, so they never count here.
+  for (const g of goals.filter((x) => isProject(x) && isOpen(x))) {
     const n = nodes.get(g.id);
     if (!n) continue;
     const days = daysBetween(today, g.endDate);
@@ -89,7 +92,7 @@ export function detectPatterns({ goals, weeks, today, lastCheckIn }: PatternInpu
 
   // Goal hopping: more goals added than finished in the window.
   const since = (stamp: string | null) => { const d = day(stamp); return d != null && d <= today && daysBetween(d, today) <= HOPPING_WINDOW_DAYS; };
-  const bigGoals = goals.filter((g) => g.horizon !== "day");
+  const bigGoals = goals.filter(isProject);
   const added = bigGoals.filter((g) => since(g.createdAt)).length;
   const finished = bigGoals.filter((g) => g.status === "completed" && since(g.completedAt)).length;
   if (added >= HOPPING_MIN_ADDED && added > finished) {
