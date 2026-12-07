@@ -49,6 +49,15 @@ describe("week summary and glance", () => {
     expect(s.progress).toBeCloseTo(0.2);
     expect(s.status).toBe("behind");
   });
+  it("is not behind on the first day of the week: only finished days count as elapsed", () => {
+    const goals = [goal({ id: 1, horizon: "week", startDate: "2026-12-07", endDate: "2026-12-13", target: 20, current: 0 })];
+    const mon = weekSummary(goals, "2026-12-07");
+    expect(mon.elapsed).toBe(0);
+    expect(mon.status).toBe("on-track");
+    const tue = weekSummary(goals, "2026-12-08"); // Monday is over: 1 of 7 days
+    expect(tue.elapsed).toBeCloseTo(1 / 7);
+    expect(tue.status).toBe("behind");
+  });
   it("is not-started with no week goals", () => {
     expect(weekSummary([], "2026-11-21").status).toBe("not-started");
   });

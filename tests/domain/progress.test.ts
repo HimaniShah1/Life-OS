@@ -35,13 +35,13 @@ describe("pace", () => {
 
   it("pace status is on-track within 10 points", () => {
     const [n] = buildTree([goal({ ...base, current: 55 })]);
-    expect(pace(n, "2026-01-05").status).toBe("on-track"); // 50% elapsed, 55% done
+    expect(pace(n, "2026-01-06").status).toBe("on-track"); // 5 days finished is 50% elapsed, 55% done
   });
 
   it("pace behind at 71% elapsed 64% done is -7 points and on-track", () => {
-    // 7 of 10 days elapsed is 70%; use a 14-day span so 10 days is 71.4%
+    // a 14-day span with 10 days finished is 71.4%
     const [n] = buildTree([goal({ startDate: "2026-01-01", endDate: "2026-01-14", target: 100, current: 64 })]);
-    const p = pace(n, "2026-01-10");
+    const p = pace(n, "2026-01-11");
     expect(Math.round(p.delta * 100)).toBe(-7);
     expect(p.status).toBe("on-track");
   });
@@ -104,7 +104,7 @@ describe("calculateProgress", () => {
 
   it("42% done against 60% expected is behind by 18", () => {
     const [n] = buildTree([goal({ startDate: "2026-01-01", endDate: "2026-01-10", target: 100, current: 42 })]);
-    const p = pace(n, "2026-01-06");
+    const p = pace(n, "2026-01-07");
     expect(Math.round(p.delta * 100)).toBe(-18);
     expect(p.status).toBe("behind");
   });

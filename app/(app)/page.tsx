@@ -123,17 +123,10 @@ export default async function Home() {
         </div>
       )}
 
-      {/* Today, this week and capacity, readable together. */}
-      {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
-        <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
-          {(commitments.length > 0 || showPicker) && <>
-          <h2 className="text-xl">This week&apos;s promises <span className="font-sans text-sm text-muted">{openPromises.length} to finish by Sunday</span></h2>
-          <p className="text-sm font-medium">{weekLine(goals, promisedIds)}</p>
-          {plan.autoPicked && <p className="text-xs text-muted">{autoPickMessage(commitments.length)}</p>}
-          <TaskList key={`p${promiseGoals.map((g) => `${g.id}:${g.status}`).join()}`} compact tasks={promiseGoals.map(asGoal)} empty={showPicker ? "Choose this week's goals above." : "No promises this week."} />
-          </>}
-
-          <div className={`${commitments.length > 0 || showPicker ? "mt-s2 " : ""}flex items-center justify-between gap-2`}>
+      {/* Today on the left (what you do and add today); the week, its promises and capacity on the right. */}
+      {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-2 md:items-start">
+        <section className="rounded-2xl bg-surface p-s2 md:row-span-3">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openRoutines.length} routine{openRoutines.length === 1 ? "" : "s"} to go</span></h2>
             <AddToggle horizon="day" label="Add a task for today" />
           </div>
@@ -148,21 +141,28 @@ export default async function Home() {
           {pick && <NowAction headline={pick.headline} reasons={pick.reasons} />}
         </section>
 
-        <div className="grid grid-cols-2 gap-s2 md:contents">
-          <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
-            <p className={label}>This week</p>
-            {week.count === 0 ? (
-              <p className="mt-2 text-sm text-muted">No goals planned for this week yet.</p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                <p className="font-heading text-3xl leading-none">{Math.round(week.progress * 100)}%<span className="ml-1.5 font-sans text-xs text-muted">complete</span></p>
-                <p className="text-xs text-muted">{Math.round(week.elapsed * 100)}% of the week elapsed</p>
-                <ProgressBar value={week.progress} marker={week.elapsed} />
-                <p className="text-sm font-medium"><span className="mr-0.5">{arrow}</span><PaceBadge status={week.status} delta={week.delta} /></p>
-              </div>
-            )}
-          </section>
+        <section className="rounded-2xl bg-surface p-s2">
+          <p className={label}>This week</p>
+          {week.count === 0 ? (
+            <p className="mt-2 text-sm text-muted">No goals planned for this week yet.</p>
+          ) : (
+            <div className="mt-2 space-y-2">
+              <p className="font-heading text-3xl leading-none">{Math.round(week.progress * 100)}%<span className="ml-1.5 font-sans text-xs text-muted">complete</span></p>
+              <p className="text-xs text-muted">{Math.round(week.elapsed * 100)}% of the week elapsed</p>
+              <ProgressBar value={week.progress} marker={week.elapsed} />
+              <p className="text-sm font-medium"><span className="mr-0.5">{arrow}</span><PaceBadge status={week.status} delta={week.delta} /></p>
+            </div>
+          )}
+          {/* The promises live under the week's bar: they are what the bar measures. */}
+          {(commitments.length > 0 || showPicker) && <div className="mt-s2 border-t border-border pt-s2">
+            <h2 className="text-xl">Promises <span className="font-sans text-sm text-muted">{openPromises.length} to finish by Sunday</span></h2>
+            <p className="text-sm font-medium">{weekLine(goals, promisedIds)}</p>
+            {plan.autoPicked && <p className="text-xs text-muted">{autoPickMessage(commitments.length)}</p>}
+            <TaskList key={`p${promiseGoals.map((g) => `${g.id}:${g.status}`).join()}`} compact tasks={promiseGoals.map(asGoal)} empty={showPicker ? "Choose this week's goals above." : "No promises this week."} />
+          </div>}
+        </section>
 
+        <div className="grid gap-s2">
           <section className="rounded-2xl bg-surface p-s2">
             <p className={label}>Capacity</p>
             <dl className="mt-2 space-y-1 text-sm">
@@ -172,10 +172,9 @@ export default async function Home() {
             </dl>
             {cap.over > 0 && <p className="mt-2 text-xs font-medium text-behind">Over by {formatDuration(cap.over)}</p>}
           </section>
-        </div>
 
         {showStreak && (
-          <Link href="/progress" className="flex items-center gap-3 rounded-2xl bg-[#fbeee0] p-s2 md:col-start-3">
+          <Link href="/progress" className="flex items-center gap-3 rounded-2xl bg-[#fbeee0] p-s2">
             <Flame size={28} strokeWidth={1.5} className={xp.streak > 0 ? "shrink-0 text-[#e8590c]" : "shrink-0 text-muted"} aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="font-heading text-xl leading-tight">{xp.streak} day streak</p>
@@ -184,6 +183,7 @@ export default async function Home() {
             <ChevronRight size={18} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
           </Link>
         )}
+        </div>
       </div>}
 
       {glance.length > 0 && (

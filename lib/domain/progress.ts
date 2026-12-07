@@ -46,8 +46,9 @@ export function buildTree(goals: Goal[]): GoalNode[] {
 
 /** Share of the period elapsed on `onDate`, from 0 to 1, counting both end days. */
 export function calculateExpectedProgress(g: Pick<Goal, "startDate" | "endDate">, onDate: string): number {
+  // Only finished days count: on the first morning nothing is expected yet, so you are never behind before you start.
   const total = daysBetween(g.startDate, g.endDate) + 1;
-  const done = daysBetween(g.startDate, onDate) + 1;
+  const done = daysBetween(g.startDate, onDate);
   return total > 0 ? Math.max(0, Math.min(1, done / total)) : 1;
 }
 export const elapsed = calculateExpectedProgress;
