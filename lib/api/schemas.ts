@@ -130,3 +130,6 @@ export const planInputSchema = z.object({
 
 export const weekChoose = z.object({ goalIds: z.array(id).max(50) });
 export const promiseCreate = z.object({ goalId: id });
+
+export const listSave = z.object({ goalId: id, text: z.string().min(1, "paste your list").max(20_000), perWeek: z.number().int().min(1).max(500).optional() });
+export const itemSolved = z.object({ done: z.boolean() });

@@ -3,6 +3,9 @@ import { ArrowLeft } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import GoalEditor from "@/components/GoalEditor";
 import PathTree from "@/components/PathTree";
+import ProblemPlan, { type PlanSummary } from "@/components/ProblemPlan";
+import { listFor, type StudyList } from "@/lib/db/lists";
+import { finishEstimate } from "@/lib/domain/lists";
 import ProgressBar from "@/components/ProgressBar";
 import Photo from "@/components/Photo";
 import GoalActions from "@/components/GoalActions";
@@ -33,6 +36,22 @@ const find = (nodes: GoalNode[], id: number): GoalNode | null => {
   return null;
 };
 
+/** What the goal page shows for a pasted problem list. */
+function summarise(l: StudyList, today: string): PlanSummary {
+  const topics = [...new Set(l.items.map((i) => i.topic))].map((topic) => {
+    const mine = l.items.filter((i) => i.topic === topic);
+    return { topic, total: mine.length, solved: mine.filter((i) => i.doneOn).length, numbers: mine.map((i) => i.number) };
+  });
+  const solved = l.items.filter((i) => i.doneOn).length;
+  const finish = finishEstimate({ remaining: l.items.length - solved, solved, perWeek: l.perWeek, startedOn: l.startedOn, today });
+  return {
+    id: l.id, solved, total: l.items.length, perWeek: l.perWeek,
+    finish: finish ? `${label(finish.date)} ${finish.date.slice(0, 4)}` : null, basis: finish?.basis ?? null,
+    topics: topics.map(({ topic, solved, total }) => ({ topic, solved, total })),
+    text: topics.map((t) => `${t.topic}: ${t.numbers.join(", ")}`).join("\n"),
+  };
+}
+
 export default async function GoalDetail({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
@@ -50,6 +69,7 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
   const doneCount = steps.filter((c) => c.progress >= 1).length;
   const plan = await getPlan(getDb(), node.id);
   const year = node.endDate.slice(0, 4);
+  const list = node.horizon === "day" ? null : await listFor(getDb(), node.id);
 
   const chain = ancestors(goals, node.id).map((g) => find(buildTree(goals), g.id)).filter((n): n is GoalNode => !!n);
 
@@ -71,7 +91,8 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
         <p className={`text-sm ${p.status === "behind" ? "text-behind" : p.status === "ahead" ? "text-ahead" : "text-info"}`}>{gapSentence(p.status, p.delta)}</p>
       </section>
 
-      {measurable && (
+      {/* A goal driven by a problem list is counted by ticking problems, not typed in by hand. */}
+      {measurable && !(node.horizon === "week" && list) && (
         <section className="space-y-2"><p className="eyebrow">Update progress</p><ProgressControl id={node.id} current={node.current} target={node.target} unit={node.unit} /></section>
       )}
       {node.children.length === 0 && !measurable && (
@@ -79,6 +100,8 @@ export default async function GoalDetail({ params }: { params: Promise<{ id: str
           <TaskList tasks={[{ id: node.id, title: isDone(node) ? "Done" : "Mark as done", estMinutes: node.estMinutes, target: node.target, done: isDone(node) }]} />
         </section>
       )}
+
+      {node.horizon !== "day" && <ProblemPlan key={list?.id ?? "none"} goalId={node.id} summary={list && summarise(list, today)} weekly={node.horizon === "week" && node.target > 1 ? node.target : 20} />}
 
       {node.children.length > 0 && (
         <section className="space-y-s2">

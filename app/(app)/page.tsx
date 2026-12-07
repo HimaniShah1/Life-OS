@@ -7,6 +7,7 @@ import WeekPicker from "@/components/WeekPicker";
 import Welcome from "@/components/Welcome";
 import PaceBadge from "@/components/PaceBadge";
 import PendingTasks from "@/components/PendingTasks";
+import ProblemList from "@/components/ProblemList";
 import Photo from "@/components/Photo";
 import ProgressBar from "@/components/ProgressBar";
 import QuickActions from "@/components/QuickActions";
@@ -19,6 +20,7 @@ import { getDb } from "@/lib/db";
 import { ensureWeek, getWeekPlan, listCommitments, upcomingLimit } from "@/lib/db/commitments";
 import { storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { listGoals } from "@/lib/db/goals";
+import { ensureListWeeks, listsThisWeek } from "@/lib/db/lists";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
 import { dayStarts } from "@/lib/db/shares";
@@ -31,6 +33,7 @@ import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
 import { dayShare, sharedGoals } from "@/lib/domain/shares";
+import { todayItems } from "@/lib/domain/lists";
 import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
 import { getAreaLookup, getAreas, getHeroImageId } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
@@ -42,6 +45,7 @@ export default async function Home() {
   const db = getDb();
   await generateInstances(db, today); // today's repeating tasks exist as real rows before the page reads them
   await getSettings(db); // sets the week start before the week is opened
+  await ensureListWeeks(db, today); // a pasted problem list makes its own weekly goal, before the week is opened
   const plan = await ensureWeek(db, today); // closes past weeks and opens this one with its earned limit
   const [goals, settings, hero, xp, areas, allAreas, commitments] = await Promise.all([listGoals(db), getSettings(db), getHeroImageId(), getXpSummary(db, today), getAreaLookup(), getAreas(), listCommitments(db, plan.weekStart)]);
   const tasks = tasksFor(goals, today);
@@ -61,8 +65,19 @@ export default async function Home() {
   const asGoal = (g: (typeof goals)[number]) => ({ ...asItem(g), estMinutes: 0 });
   // The app divides the week's counted goals into today's share, so they never have to be planned by hand.
   const counted = sharedGoals(goals, today);
-  const starts = await dayStarts(db, counted, today);
-  const shares = counted.flatMap((g) => {
+  const lists = await listsThisWeek(db, today);
+  const listGoalIds = new Set(lists.map((l) => l.weekGoalId));
+  // A list's weekly goal shows even when only one problem is left to do.
+  const listWeekGoals = goals.filter((g) => listGoalIds.has(g.id) && g.status !== "dropped");
+  const starts = await dayStarts(db, [...counted.filter((g) => !listGoalIds.has(g.id)), ...listWeekGoals], today);
+  const todayLists = lists.flatMap((l) => {
+    const g = listWeekGoals.find((c) => c.id === l.weekGoalId);
+    const share = g && dayShare(g, starts.get(g.id) ?? g.current, today);
+    if (!g || !share) return [];
+    const problems = todayItems(l.items, share.share, today).map((p) => ({ number: p.number, topic: p.topic, done: p.doneOn != null }));
+    return [{ listId: l.id, weekGoalId: g.id, title: g.title, current: g.current, target: g.target, leftover: share.leftover, problems }];
+  });
+  const shares = counted.filter((g) => !listGoalIds.has(g.id)).flatMap((g) => {
     const startCurrent = starts.get(g.id) ?? g.current;
     const share = dayShare(g, startCurrent, today);
     return share ? [{ ...share, id: g.id, title: g.title, current: g.current, target: g.target, unit: g.unit, startCurrent }] : [];
@@ -142,6 +157,7 @@ export default async function Home() {
             <AddToggle horizon="day" label="Add a task for today" areas={allAreas.filter((a) => a.active)} />
           </div>
           <TaskList key={`r${routines.map((t) => `${t.id}:${t.status}`).join()}`} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
+          {todayLists.map((l) => <ProblemList key={l.listId} list={l} />)}
           {shares.length > 0 && <ShareList shares={shares} />}
           {otherTasks.length > 0 && <TaskList key={`t${otherTasks.map((t) => `${t.id}:${t.status}`).join()}`} compact tasks={otherTasks.map(asItem)} />}
           <PendingTasks date={today} />
