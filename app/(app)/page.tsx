@@ -12,6 +12,7 @@ import ProgressBar from "@/components/ProgressBar";
 import QuickActions from "@/components/QuickActions";
 import NowAction from "@/components/NowAction";
 import QuoteCard from "@/components/QuoteCard";
+import ShareList from "@/components/ShareList";
 import StartNextTask from "@/components/StartNextTask";
 import TaskList from "@/components/TaskList";
 import { getDb } from "@/lib/db";
@@ -20,6 +21,7 @@ import { storedLatestWeekReview } from "@/lib/db/coachReviews";
 import { listGoals } from "@/lib/db/goals";
 import { generateInstances } from "@/lib/db/recurrence";
 import { getSettings } from "@/lib/db/settings";
+import { dayStarts } from "@/lib/db/shares";
 import { getXpSummary } from "@/lib/db/xp";
 import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/domain/capacity";
 import { recommendNow } from "@/lib/planning/now";
@@ -28,6 +30,7 @@ import { addDays, weekStart } from "@/lib/domain/dates";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
+import { dayShare, sharedGoals } from "@/lib/domain/shares";
 import { glanceGoals, isDone, nextTask, tasksFor, weekSummary } from "@/lib/domain/tasks";
 import { getAreaLookup, getAreas, getHeroImageId } from "@/lib/server/data";
 import { getToday } from "@/lib/today";
@@ -56,6 +59,14 @@ export default async function Home() {
   const openRoutines = routines.filter((t) => !isDone(t) && t.status !== "skipped");
   const asItem = (t: (typeof tasks)[number]) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t), skipped: t.status === "skipped", priority: t.priority });
   const asGoal = (g: (typeof goals)[number]) => ({ ...asItem(g), estMinutes: 0 });
+  // The app divides the week's counted goals into today's share, so they never have to be planned by hand.
+  const counted = sharedGoals(goals, today);
+  const starts = await dayStarts(db, counted, today);
+  const shares = counted.flatMap((g) => {
+    const startCurrent = starts.get(g.id) ?? g.current;
+    const share = dayShare(g, startCurrent, today);
+    return share ? [{ ...share, id: g.id, title: g.title, current: g.current, target: g.target, unit: g.unit, startCurrent }] : [];
+  });
   const showPicker = plan.provisional && plan.closedAt == null;
   const weekEndDay = plan.weekEnd;
   const pickPool = showPicker
@@ -131,6 +142,7 @@ export default async function Home() {
             <AddToggle horizon="day" label="Add a task for today" areas={allAreas.filter((a) => a.active)} />
           </div>
           <TaskList key={`r${routines.map((t) => `${t.id}:${t.status}`).join()}`} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
+          {shares.length > 0 && <ShareList shares={shares} />}
           {otherTasks.length > 0 && <TaskList key={`t${otherTasks.map((t) => `${t.id}:${t.status}`).join()}`} compact tasks={otherTasks.map(asItem)} />}
           <PendingTasks date={today} />
           {routines.length > 0 && <div className="mt-s1"><CloseToday day={today} open={openRoutines.length} /></div>}

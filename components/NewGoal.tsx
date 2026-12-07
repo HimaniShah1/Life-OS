@@ -33,6 +33,8 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
   const [due, setDue] = useState<string | null>(() => (initialDays ? addDays(getClientToday(), initialDays) : null));
   const [minutes, setMinutes] = useState("");
   const [priority, setPriority] = useState(0);
+  const [count, setCount] = useState("");
+  const [unit, setUnit] = useState("");
   const [repeat, setRepeat] = useState<Repeat>("none");
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [more, setMore] = useState(false);
@@ -106,6 +108,7 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
         title: t, horizon, lifeAreaId: areaId ? Number(areaId) : null, clientOpId: id, startDate, endDate,
         ...(minutes ? { estMinutes: Math.round(Number(minutes)) } : {}),
         ...(horizon === "day" && priority ? { priority } : {}),
+        ...(horizon === "week" && Number(count) > 0 ? { target: Number(count), unit: unit.trim() } : {}),
         ...(horizon === "day" && repeat !== "none" ? { repeat: { frequency: repeat, weekdays: repeat === "weekdays" ? days : repeat === "weekly" ? [new Date(`${startDate}T00:00:00Z`).getUTCDay() || 7] : undefined } } : {}),
       },
     });
@@ -190,6 +193,20 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
             <input type="date" value={endDate} disabled={horizon === "day"} onChange={(e) => setDue(e.target.value || null)} className={`${input} disabled:opacity-50`} />
           </label>
         </div>
+
+        {horizon === "week" && (
+          <div>
+            <div className="grid grid-cols-2 gap-s2">
+              <label className="block text-sm font-medium">How many?
+                <input type="number" inputMode="numeric" min="1" step="1" value={count} onChange={(e) => setCount(e.target.value)} placeholder="20" className={input} />
+              </label>
+              <label className="block text-sm font-medium">Of what?
+                <input value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={40} placeholder="problems" className={input} />
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-muted">Optional. With a number, each day gets its share under Today.</p>
+          </div>
+        )}
 
         {horizon === "day" && (
           <div className="space-y-1">
