@@ -18,6 +18,9 @@ export interface TaskItem {
   priority?: number;
 }
 
+/** One shape for every pill at the end of a row: priority and "Not done". */
+const pill = "w-[4.5rem] shrink-0 rounded-full border py-1 text-center text-xs";
+
 /**
  * A tickable list. `notDone` adds the evening check-in answer for each routine session.
  */
@@ -80,11 +83,11 @@ export default function TaskList({ tasks, compact = false, notDone = false, empt
               <Link href={`/goals/${t.id}`} className={`min-w-0 flex-1 truncate text-[15px] ${isDone || isSkipped ? "text-muted line-through" : ""}`}>
                 {t.title}
               </Link>
-              {level && <span className={`text-xs font-medium ${level.text}`}>{level.label}</span>}
               {t.estMinutes > 0 && <span className="text-xs tabular-nums text-muted">{formatMinutes(t.estMinutes)}</span>}
-              {notDone && isSkipped && <span className="text-xs font-medium text-behind">Not done</span>}
+              {level && <span className={`${pill} font-medium ${level.pill}`}>{level.label}</span>}
+              {notDone && isSkipped && <span className={`${pill} border-transparent font-medium text-behind`}>Not done</span>}
               {notDone && !isDone && !isSkipped && (
-                <button type="button" onClick={() => markNotDone(t)} className="rounded-full border border-border px-2.5 py-1 text-xs text-muted">Not done</button>
+                <button type="button" onClick={() => markNotDone(t)} className={`${pill} border-border text-muted`}>Not done</button>
               )}
             </li>
           );
