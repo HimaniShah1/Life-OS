@@ -3,6 +3,7 @@ import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import CloseToday from "@/components/CloseToday";
 import CoachReviewCard from "@/components/CoachReviewCard";
+import WeekDays from "@/components/WeekDays";
 import WeekPicker from "@/components/WeekPicker";
 import Welcome from "@/components/Welcome";
 import PaceBadge from "@/components/PaceBadge";
@@ -29,6 +30,7 @@ import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/dom
 import { recommendNow } from "@/lib/planning/now";
 import { autoPickMessage, checkInFor, weekLine } from "@/lib/domain/commitments";
 import { addDays, weekStart } from "@/lib/domain/dates";
+import { todayProgress, weekDays } from "@/lib/domain/dayProgress";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
@@ -82,6 +84,7 @@ export default async function Home() {
     const share = dayShare(g, startCurrent, today);
     return share ? [{ ...share, id: g.id, title: g.title, current: g.current, target: g.target, unit: g.unit, startCurrent }] : [];
   });
+  const dayDone = todayProgress(goals, today, { problems: todayLists.flatMap((l) => l.problems), shares });
   const showPicker = plan.provisional && plan.closedAt == null;
   const weekEndDay = plan.weekEnd;
   const pickPool = showPicker
@@ -156,6 +159,15 @@ export default async function Home() {
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openRoutines.length} routine{openRoutines.length === 1 ? "" : "s"} to go</span></h2>
             <AddToggle horizon="day" label="Add a task for today" areas={allAreas.filter((a) => a.active)} />
           </div>
+          {dayDone.total > 0 && (
+            <div className="my-2 space-y-2">
+              <p className="flex items-baseline justify-between gap-2 text-sm">
+                <span className="font-medium">{dayDone.done} of {dayDone.total} done today</span>
+                <span className="tabular-nums text-muted">{Math.round(dayDone.fraction * 100)}%</span>
+              </p>
+              <ProgressBar value={dayDone.fraction} />
+            </div>
+          )}
           <TaskList key={`r${routines.map((t) => `${t.id}:${t.status}`).join()}`} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
           {todayLists.map((l) => <ProblemList key={l.listId} list={l} />)}
           {shares.length > 0 && <ShareList shares={shares} />}
@@ -176,12 +188,13 @@ export default async function Home() {
               <p className="mt-2 text-sm text-muted">No goals planned for this week yet.</p>
             ) : (
               <div className="mt-2 space-y-2">
-                <p className="font-heading text-3xl leading-none">{Math.round(week.progress * 100)}%<span className="ml-1.5 font-sans text-xs text-muted">complete</span></p>
+                <p className="font-heading text-3xl leading-none">{Math.round(week.progress * 100)}%<span className="ml-1.5 font-sans text-xs text-muted">of weekly goals</span></p>
                 <p className="text-xs text-muted">{Math.round(week.elapsed * 100)}% of the week elapsed</p>
                 <ProgressBar value={week.progress} marker={week.elapsed} />
                 <p className="text-sm font-medium"><span className="mr-0.5">{arrow}</span><PaceBadge status={week.status} delta={week.delta} /></p>
               </div>
             )}
+            <div className="mt-s2"><WeekDays days={weekDays(goals, today)} today={today} /></div>
             {/* The promises live under the week's bar: they are what the bar measures. */}
             {(commitments.length > 0 || showPicker) && <div className="mt-s2 border-t border-border pt-s2">
               <h2 className="text-lg">Promises <span className="font-sans text-sm text-muted">{openPromises.length} to go</span></h2>
