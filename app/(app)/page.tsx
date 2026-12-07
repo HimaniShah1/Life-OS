@@ -3,7 +3,6 @@ import { ChevronRight, Flame, Settings } from "lucide-react";
 import AddToggle from "@/components/AddToggle";
 import CloseToday from "@/components/CloseToday";
 import CoachReviewCard from "@/components/CoachReviewCard";
-import WeekDays from "@/components/WeekDays";
 import WeekPicker from "@/components/WeekPicker";
 import Welcome from "@/components/Welcome";
 import PaceBadge from "@/components/PaceBadge";
@@ -30,7 +29,7 @@ import { dayUsage, doneMinutes, remainingMinutes, weekCapacity } from "@/lib/dom
 import { recommendNow } from "@/lib/planning/now";
 import { autoPickMessage, checkInFor, weekLine } from "@/lib/domain/commitments";
 import { addDays, weekStart } from "@/lib/domain/dates";
-import { todayProgress, weekDays } from "@/lib/domain/dayProgress";
+import { todayProgress } from "@/lib/domain/dayProgress";
 import { formatDuration } from "@/lib/domain/format";
 import { pace } from "@/lib/domain/progress";
 import { quoteIndex, timeLeft } from "@/lib/domain/quotes";
@@ -194,7 +193,6 @@ export default async function Home() {
                 <p className="text-sm font-medium"><span className="mr-0.5">{arrow}</span><PaceBadge status={week.status} delta={week.delta} /></p>
               </div>
             )}
-            <div className="mt-s2"><WeekDays days={weekDays(goals, today)} today={today} /></div>
             {/* The promises live under the week's bar: they are what the bar measures. */}
             {(commitments.length > 0 || showPicker) && <div className="mt-s2 border-t border-border pt-s2">
               <h2 className="text-lg">Promises <span className="font-sans text-sm text-muted">{openPromises.length} to go</span></h2>

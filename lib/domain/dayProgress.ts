@@ -1,4 +1,3 @@
-import { addDays, weekStart } from "./dates";
 import type { Goal } from "./types";
 
 export interface DayProgress {
@@ -31,14 +30,4 @@ export function todayProgress(
     done: parts.filter((x) => x >= 1).length,
     fraction: total ? parts.reduce<number>((a, b) => a + b, 0) / total : 0,
   };
-}
-
-/** The week day by day: how many tasks and routines were finished on each. */
-export function weekDays(goals: Goal[], today: string): { date: string; done: number; total: number }[] {
-  const start = weekStart(today);
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(start, i);
-    const mine = dayTasks(goals, date);
-    return { date, done: mine.filter((g) => g.status === "completed").length, total: mine.length };
-  });
 }
