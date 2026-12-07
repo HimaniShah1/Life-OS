@@ -22,6 +22,7 @@ export function goal(over: Partial<Goal> = {}): Goal {
     completedAt: null,
     imageId: null,
     sortOrder: 0,
+    priority: 0,
     recurrenceId: null,
     carriedFromId: null,
     createdAt: "2026-11-01",

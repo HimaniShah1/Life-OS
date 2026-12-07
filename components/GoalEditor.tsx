@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useDialog } from "./ConfirmDialog";
+import { PRIORITIES } from "@/lib/domain/priority";
 import type { Goal, Horizon, LifeArea } from "@/lib/domain/types";
 import { mutate } from "@/lib/mutate";
 
@@ -14,7 +15,7 @@ export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeAre
   const [f, setF] = useState({
     title: goal.title, description: goal.description, lifeAreaId: String(goal.lifeAreaId ?? ""), horizon: goal.horizon as Horizon,
     startDate: goal.startDate, endDate: goal.endDate, target: String(goal.target), current: String(goal.current), unit: goal.unit,
-    estMinutes: String(goal.estMinutes),
+    estMinutes: String(goal.estMinutes), priority: String(goal.priority),
   });
   const [error, setError] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((s) => ({ ...s, [k]: e.target.value }));
@@ -28,7 +29,7 @@ export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeAre
       body: {
         title: f.title, description: f.description, lifeAreaId: f.lifeAreaId ? Number(f.lifeAreaId) : null, horizon: f.horizon,
         startDate: f.startDate, endDate: f.endDate, target: Number(f.target), current: Number(f.current), unit: f.unit,
-        estMinutes: Math.round(Number(f.estMinutes)),
+        estMinutes: Math.round(Number(f.estMinutes)), priority: Number(f.priority),
       },
     });
     if (!res.ok) return setError(res.error);
@@ -59,6 +60,14 @@ export default function GoalEditor({ goal, areas }: { goal: Goal; areas: LifeAre
         <label className="block text-xs text-muted">Level
           <select className={field} value={f.horizon} onChange={set("horizon")}>{(["year", "month", "week", "day"] as const).map((h) => <option key={h}>{h}</option>)}</select>
         </label>
+        {f.horizon === "day" && (
+          <label className="block text-xs text-muted">Priority
+            <select className={field} value={f.priority} onChange={set("priority")}>
+              <option value="0">None</option>
+              {PRIORITIES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+            </select>
+          </label>
+        )}
         <label className="block text-xs text-muted">Start<input type="date" className={field} value={f.startDate} onChange={set("startDate")} /></label>
         <label className="block text-xs text-muted">Target date<input type="date" className={field} value={f.endDate} onChange={set("endDate")} /></label>
         <label className="block text-xs text-muted">Done so far<input type="number" step="any" className={field} value={f.current} onChange={set("current")} /></label>

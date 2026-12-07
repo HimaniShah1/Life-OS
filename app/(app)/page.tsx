@@ -54,7 +54,7 @@ export default async function Home() {
   const openPromises = promiseGoals.filter((g) => g.status === "planned" || g.status === "in_progress");
   const { routines, tasks: otherTasks } = checkInFor(goals, today);
   const openRoutines = routines.filter((t) => !isDone(t) && t.status !== "skipped");
-  const asItem = (t: (typeof tasks)[number]) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t), skipped: t.status === "skipped" });
+  const asItem = (t: (typeof tasks)[number]) => ({ id: t.id, title: t.title, estMinutes: t.estMinutes, target: t.target, done: isDone(t), skipped: t.status === "skipped", priority: t.priority });
   const asGoal = (g: (typeof goals)[number]) => ({ ...asItem(g), estMinutes: 0 });
   const showPicker = plan.provisional && plan.closedAt == null;
   const weekEndDay = plan.weekEnd;
@@ -124,11 +124,11 @@ export default async function Home() {
       )}
 
       {/* Today on the left; the week's bar with its promises under it; capacity and streak as before. */}
-      {!isNew && <div className="mx-s2 mt-s2 grid gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
+      {!isNew && <div className="mx-s2 mt-s2 grid grid-cols-1 gap-s2 md:mx-0 md:grid-cols-[1.7fr_1fr_1fr]">
         <section className="rounded-2xl bg-surface p-s2 md:row-span-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl">Today <span className="font-sans text-sm text-muted">{openRoutines.length} routine{openRoutines.length === 1 ? "" : "s"} to go</span></h2>
-            <AddToggle horizon="day" label="Add a task for today" />
+            <AddToggle horizon="day" label="Add a task for today" areas={allAreas.filter((a) => a.active)} />
           </div>
           <TaskList key={`r${routines.map((t) => `${t.id}:${t.status}`).join()}`} compact notDone tasks={routines.map(asItem)} empty="No routines today." />
           {otherTasks.length > 0 && <TaskList key={`t${otherTasks.map((t) => `${t.id}:${t.status}`).join()}`} compact tasks={otherTasks.map(asItem)} />}

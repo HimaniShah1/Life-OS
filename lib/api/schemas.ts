@@ -8,6 +8,7 @@ const id = z.number().int().positive();
 const minutes = z.number().int().min(0).max(24 * 60 * 31);
 const horizon = z.enum(["year", "month", "week", "day"]);
 const status = z.enum(GOAL_STATUSES);
+const priority = z.number().int().min(0).max(3);
 
 export const goalCreate = z.object({
   title: z.string().trim().min(1, "title is required").max(200),
@@ -23,6 +24,7 @@ export const goalCreate = z.object({
   current: z.number().finite().optional(),
   unit: z.string().max(40).optional(),
   status: status.optional(),
+  priority: priority.optional(),
   clientOpId: z.string().min(1).max(100).optional(),
   /** Optional repeat. The goal must be a day task. */
   repeat: z
@@ -52,6 +54,7 @@ export const goalPatch = z
     unit: z.string().max(40),
     status,
     sortOrder: z.number().int(),
+    priority,
   })
   .partial();
 

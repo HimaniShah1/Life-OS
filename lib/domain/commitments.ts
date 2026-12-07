@@ -1,3 +1,4 @@
+import { byPriority } from "./priority";
 import { buildTree, pace } from "./progress";
 import { ancestors, tasksFor } from "./tasks";
 import type { Goal, GoalNode, GoalStatus } from "./types";
@@ -85,6 +86,6 @@ export function checkInFor(goals: Goal[], date: string): { routines: Goal[]; tas
   const ids = new Set(listed.map((t) => t.id));
   const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
   const notDone = goals.filter((g) => g.horizon === "day" && g.startDate === date && g.status === "skipped" && g.recurrenceId != null && !parents.has(g.id) && !ids.has(g.id));
-  const all = [...listed, ...notDone].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const all = [...listed, ...notDone].sort(byPriority);
   return { routines: all.filter((t) => t.recurrenceId != null), tasks: all.filter((t) => t.recurrenceId == null) };
 }

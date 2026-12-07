@@ -23,6 +23,7 @@ export interface GoalRow {
   completed_at: string | null;
   image_id: number | null;
   sort_order: number;
+  priority: number;
   recurrence_id: number | null;
   carried_from_id: number | null;
   created_at: string;
@@ -46,6 +47,7 @@ export interface NewGoal {
   unit?: string;
   imageId?: number | null;
   sortOrder?: number;
+  priority?: number;
   recurrenceId?: number | null;
   carriedFromId?: number | null;
   /** Set by the offline queue so a replayed write is applied once. */
@@ -73,6 +75,7 @@ export const toGoal = (r: GoalRow): Goal => ({
   completedAt: r.completed_at,
   imageId: r.image_id,
   sortOrder: r.sort_order,
+  priority: r.priority,
   recurrenceId: r.recurrence_id,
   carriedFromId: r.carried_from_id,
   createdAt: r.created_at,
@@ -123,6 +126,7 @@ async function validate(db: D1Database, g: Omit<Goal, "id" | "createdAt" | "upda
   finite(g.current, "current");
   if (finite(g.estMinutes, "estMinutes") < 0 || !Number.isInteger(g.estMinutes)) throw new ValidationError("estMinutes must be a whole number of minutes, 0 or more");
   if (finite(g.actualMinutes, "actualMinutes") < 0) throw new ValidationError("actualMinutes cannot be negative");
+  if (!Number.isInteger(g.priority) || g.priority < 0 || g.priority > 3) throw new ValidationError("priority must be 0 to 3");
   if (!(await exists(db, "life_areas", g.lifeAreaId))) throw new ValidationError("life area does not exist");
   if (!(await exists(db, "images", g.imageId))) throw new ValidationError("image does not exist");
 
@@ -166,6 +170,7 @@ export async function createGoal(db: D1Database, input: NewGoal): Promise<Goal> 
     unit: input.unit ?? "",
     imageId: input.imageId ?? null,
     sortOrder: input.sortOrder ?? 0,
+    priority: input.priority ?? 0,
     recurrenceId: input.recurrenceId ?? null,
     carriedFromId: input.carriedFromId ?? null,
   };
@@ -175,13 +180,13 @@ export async function createGoal(db: D1Database, input: NewGoal): Promise<Goal> 
   const row = await db
     .prepare(
       `INSERT INTO goals (parent_id, horizon, title, description, life_area_id, status, start_date, end_date, estimated_minutes,
-         target, current, unit, completed_at, image_id, sort_order, recurrence_id, carried_from_id, client_op_id)
+         target, current, unit, completed_at, image_id, sort_order, recurrence_id, carried_from_id, client_op_id, priority)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,${status === "completed" ? "datetime('now')" : "NULL"},?,
-         COALESCE(NULLIF(?, 0), (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM goals)),?,?,?) RETURNING *`,
+         COALESCE(NULLIF(?, 0), (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM goals)),?,?,?,?) RETURNING *`,
     )
     .bind(
       g.parentId, g.horizon, g.title.trim(), g.description, g.lifeAreaId, status, startDate, endDate, g.estMinutes,
-      g.target, current, g.unit, g.imageId, g.sortOrder, g.recurrenceId, g.carriedFromId, input.clientOpId ?? null,
+      g.target, current, g.unit, g.imageId, g.sortOrder, g.recurrenceId, g.carriedFromId, input.clientOpId ?? null, g.priority,
     )
     .first<GoalRow>();
   return toGoal(row!);
@@ -189,11 +194,11 @@ export async function createGoal(db: D1Database, input: NewGoal): Promise<Goal> 
 
 export type GoalPatch = Partial<Pick<Goal,
   "parentId" | "horizon" | "title" | "description" | "lifeAreaId" | "status" | "startDate" | "endDate" | "estMinutes" |
-  "actualMinutes" | "target" | "current" | "unit" | "imageId" | "sortOrder">>;
+  "actualMinutes" | "target" | "current" | "unit" | "imageId" | "sortOrder" | "priority">>;
 
 const PATCHABLE = [
   "parentId", "horizon", "title", "description", "lifeAreaId", "status", "startDate", "endDate", "estMinutes",
-  "actualMinutes", "target", "current", "unit", "imageId", "sortOrder",
+  "actualMinutes", "target", "current", "unit", "imageId", "sortOrder", "priority",
 ] as const;
 
 export async function updateGoal(db: D1Database, id: number, patch: GoalPatch): Promise<Goal> {
@@ -215,14 +220,14 @@ export async function updateGoal(db: D1Database, id: number, patch: GoalPatch): 
   const row = await db
     .prepare(
       `UPDATE goals SET parent_id=?, horizon=?, title=?, description=?, life_area_id=?, status=?, start_date=?, end_date=?,
-         estimated_minutes=?, actual_minutes=?, target=?, current=?, unit=?, image_id=?, sort_order=?, updated_at=datetime('now'),
+         estimated_minutes=?, actual_minutes=?, target=?, current=?, unit=?, image_id=?, sort_order=?, priority=?, updated_at=datetime('now'),
          completed_at = CASE WHEN ? = 'completed' THEN COALESCE(completed_at, datetime('now')) ELSE NULL END
        WHERE id=? RETURNING *`,
     )
     .bind(
       merged.parentId, merged.horizon, merged.title.trim(), merged.description, merged.lifeAreaId, merged.status, startDate, endDate,
       merged.estMinutes, merged.actualMinutes, merged.target, merged.current, merged.unit, merged.imageId, merged.sortOrder,
-      merged.status, id,
+      merged.priority, merged.status, id,
     )
     .first<GoalRow>();
   await clampChildren(db, id, startDate, endDate);

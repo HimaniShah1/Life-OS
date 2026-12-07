@@ -10,6 +10,7 @@ import { mutate } from "@/lib/mutate";
 import { MODULES, moduleForArea } from "@/lib/modules";
 import type { Level } from "@/lib/planning/types";
 import PlanEditor, { type PlanSeed } from "./PlanEditor";
+import PriorityPicker from "./PriorityPicker";
 
 const HORIZONS: Horizon[] = ["year", "month", "week", "day"];
 const DAYS = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 7]] as const;
@@ -31,6 +32,7 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
   const [start, setStart] = useState<string | null>(null); // null until the user picks a date
   const [due, setDue] = useState<string | null>(() => (initialDays ? addDays(getClientToday(), initialDays) : null));
   const [minutes, setMinutes] = useState("");
+  const [priority, setPriority] = useState(0);
   const [repeat, setRepeat] = useState<Repeat>("none");
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [more, setMore] = useState(false);
@@ -103,6 +105,7 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
       body: {
         title: t, horizon, lifeAreaId: areaId ? Number(areaId) : null, clientOpId: id, startDate, endDate,
         ...(minutes ? { estMinutes: Math.round(Number(minutes)) } : {}),
+        ...(horizon === "day" && priority ? { priority } : {}),
         ...(horizon === "day" && repeat !== "none" ? { repeat: { frequency: repeat, weekdays: repeat === "weekdays" ? days : repeat === "weekly" ? [new Date(`${startDate}T00:00:00Z`).getUTCDay() || 7] : undefined } } : {}),
       },
     });
@@ -187,6 +190,13 @@ function Sheet({ onClose, startHorizon, areas, initialTitle, initialDays }: { on
             <input type="date" value={endDate} disabled={horizon === "day"} onChange={(e) => setDue(e.target.value || null)} className={`${input} disabled:opacity-50`} />
           </label>
         </div>
+
+        {horizon === "day" && (
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Priority</p>
+            <PriorityPicker value={priority} onChange={setPriority} />
+          </div>
+        )}
 
         <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className="text-sm text-muted underline underline-offset-4">{more ? "Fewer options" : canPlan ? "Plan options, time and repeat" : "Time and repeat"}</button>
         {more && (

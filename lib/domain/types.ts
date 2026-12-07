@@ -28,6 +28,8 @@ export interface Goal {
   completedAt: string | null;
   imageId: number | null;
   sortOrder: number;
+  /** 0 none, 1 low, 2 medium, 3 high. */
+  priority: number;
   recurrenceId: number | null;
   carriedFromId: number | null;
   createdAt: string;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { formatMinutes } from "@/lib/domain/format";
+import { priorityOf } from "@/lib/domain/priority";
 import { mutate } from "@/lib/mutate";
 
 export interface TaskItem {
@@ -14,6 +15,7 @@ export interface TaskItem {
   done: boolean;
   /** Marked "not done" at the evening check-in. */
   skipped?: boolean;
+  priority?: number;
 }
 
 /**
@@ -62,6 +64,7 @@ export default function TaskList({ tasks, compact = false, notDone = false, empt
         {tasks.map((t) => {
           const isDone = done[t.id] ?? t.done;
           const isSkipped = !isDone && (skipped[t.id] ?? false);
+          const level = isDone || isSkipped ? null : priorityOf(t.priority ?? 0);
           return (
             <li key={t.id} className={`flex items-center gap-3 ${compact ? "py-2.5" : "py-3.5"}`}>
               <button
@@ -77,6 +80,7 @@ export default function TaskList({ tasks, compact = false, notDone = false, empt
               <Link href={`/goals/${t.id}`} className={`min-w-0 flex-1 truncate text-[15px] ${isDone || isSkipped ? "text-muted line-through" : ""}`}>
                 {t.title}
               </Link>
+              {level && <span className={`text-xs font-medium ${level.text}`}>{level.label}</span>}
               {t.estMinutes > 0 && <span className="text-xs tabular-nums text-muted">{formatMinutes(t.estMinutes)}</span>}
               {notDone && isSkipped && <span className="text-xs font-medium text-behind">Not done</span>}
               {notDone && !isDone && !isSkipped && (

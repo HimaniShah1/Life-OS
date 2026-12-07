@@ -23,6 +23,7 @@ export const POST = (req: Request) =>
         parentId: input.parentId,
         imageId: input.imageId,
         estMinutes: input.estMinutes,
+        priority: input.priority,
         frequency: repeat.frequency,
         weekdays: repeat.weekdays,
         dayOfMonth: repeat.dayOfMonth,

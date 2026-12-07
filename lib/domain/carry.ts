@@ -43,6 +43,7 @@ export function planCarry(goal: Goal, nextWeekStart: string): CarryPlan {
       current: 0,
       unit: goal.unit,
       estMinutes: remaining,
+      priority: goal.priority,
       lifeAreaId: goal.lifeAreaId,
       imageId: goal.imageId,
       carriedFromId: goal.id,

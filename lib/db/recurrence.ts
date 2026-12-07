@@ -12,16 +12,17 @@ export interface RecurrenceRule extends Rule {
   parentId: number | null;
   imageId: number | null;
   estMinutes: number;
+  priority: number;
   active: boolean;
 }
 
 interface Row {
   id: number; title: string; description: string; life_area_id: number | null; parent_id: number | null; image_id: number | null;
-  estimated_minutes: number; frequency: Frequency; weekdays: string; day_of_month: number | null; start_date: string; end_date: string | null; active: number;
+  estimated_minutes: number; priority: number; frequency: Frequency; weekdays: string; day_of_month: number | null; start_date: string; end_date: string | null; active: number;
 }
 const toRule = (r: Row): RecurrenceRule => ({
   id: r.id, title: r.title, description: r.description, lifeAreaId: r.life_area_id, parentId: r.parent_id, imageId: r.image_id,
-  estMinutes: r.estimated_minutes, frequency: r.frequency, weekdays: parseWeekdays(r.weekdays), dayOfMonth: r.day_of_month,
+  estMinutes: r.estimated_minutes, priority: r.priority, frequency: r.frequency, weekdays: parseWeekdays(r.weekdays), dayOfMonth: r.day_of_month,
   startDate: r.start_date, endDate: r.end_date, active: r.active === 1,
 });
 
@@ -32,6 +33,7 @@ export interface NewRule {
   parentId?: number | null;
   imageId?: number | null;
   estMinutes?: number;
+  priority?: number;
   frequency: Frequency;
   weekdays?: number[];
   dayOfMonth?: number | null;
@@ -57,10 +59,10 @@ export async function createRule(db: D1Database, input: NewRule): Promise<Recurr
   if (!Number.isInteger(est) || est < 0) throw new ValidationError("estMinutes must be a whole number of minutes, 0 or more");
   const row = await db
     .prepare(
-      `INSERT INTO recurrence_rules (title, description, life_area_id, parent_id, image_id, estimated_minutes, frequency, weekdays, day_of_month, start_date, end_date)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING *`,
+      `INSERT INTO recurrence_rules (title, description, life_area_id, parent_id, image_id, estimated_minutes, frequency, weekdays, day_of_month, start_date, end_date, priority)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`,
     )
-    .bind(title, input.description ?? "", input.lifeAreaId ?? null, input.parentId ?? null, input.imageId ?? null, est, input.frequency, weekdays.join(","), input.dayOfMonth ?? null, input.startDate, input.endDate ?? null)
+    .bind(title, input.description ?? "", input.lifeAreaId ?? null, input.parentId ?? null, input.imageId ?? null, est, input.frequency, weekdays.join(","), input.dayOfMonth ?? null, input.startDate, input.endDate ?? null, input.priority ?? 0)
     .first<Row>();
   return toRule(row!);
 }
@@ -99,7 +101,7 @@ export async function generateInstances(db: D1Database, from: string, to: string
       try {
         await createGoal(db, {
           horizon: "day", title: rule.title, description: rule.description, lifeAreaId: rule.lifeAreaId, imageId: rule.imageId,
-          parentId: parent ? rule.parentId : null, startDate: date, endDate: date, estMinutes: rule.estMinutes, recurrenceId: rule.id,
+          parentId: parent ? rule.parentId : null, startDate: date, endDate: date, estMinutes: rule.estMinutes, priority: rule.priority, recurrenceId: rule.id,
           clientOpId: `rule:${rule.id}:${date}`,
         });
       } catch (e) {

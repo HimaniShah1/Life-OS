@@ -31,6 +31,8 @@ export function recommendNow(goals: Goal[], today: string, opts: { freeMinutes: 
     const reasons: string[] = [];
     let score = 0;
     const late = Math.max(0, daysBetween(t.startDate, today));
+    if (t.priority === 3) { score += 9; reasons.push("you marked it high priority"); }
+    else if (t.priority > 0) score += t.priority * 2;
     if (late > 0) { score += 6 + late * 2; reasons.push(late === 1 ? "it slipped from yesterday" : `it is ${late} days late`); }
     if (t.status === "in_progress" || t.actualMinutes > 0) { score += 4; reasons.push("you already started it"); }
     const chain = ancestors(goals, t.id).map((a) => nodes.get(a.id)).filter((n): n is GoalNode => !!n);

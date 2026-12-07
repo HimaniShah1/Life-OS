@@ -1,3 +1,4 @@
+import { byPriority } from "./priority";
 import { addDays, weekEnd, weekStart } from "./dates";
 import { buildTree, elapsed, pace } from "./progress";
 import type { Goal, GoalNode, Horizon, PaceStatus } from "./types";
@@ -10,7 +11,7 @@ export function tasksFor(goals: Goal[], date: string): Goal[] {
   const parents = new Set(goals.map((g) => g.parentId).filter((id): id is number => id != null));
   return goals
     .filter((g) => g.horizon === "day" && g.startDate === date && !parents.has(g.id) && (isOpen(g) || isDone(g)))
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+    .sort(byPriority);
 }
 
 export function nextTask(goals: Goal[], date: string): Goal | null {
