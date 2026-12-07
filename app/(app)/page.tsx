@@ -175,7 +175,7 @@ export default async function Home() {
         </div>
 
         {showStreak && (
-          <Link href="/progress" className="flex items-center gap-3 rounded-2xl bg-[#fbeee0] p-s2 md:col-start-3">
+          <Link href="/progress" className="flex items-center gap-3 rounded-2xl bg-[#fbeee0] p-s2 md:col-start-3 md:self-start">
             <Flame size={28} strokeWidth={1.5} className={xp.streak > 0 ? "shrink-0 text-[#e8590c]" : "shrink-0 text-muted"} aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="font-heading text-xl leading-tight">{xp.streak} day streak</p>
